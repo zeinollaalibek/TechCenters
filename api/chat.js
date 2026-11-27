@@ -1,0 +1,82 @@
+// POST /api/chat — ассистент по Программе резидентства на Qwen 3.8 (DashScope, OpenAI-совместимый API).
+// Ключ хранится только на сервере: переменная окружения DASHSCOPE_API_KEY.
+import { SYSTEM_PROMPT } from '../lib/kb.js';
+
+const BASE_URL = process.env.QWEN_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1';
+const MODEL = process.env.QWEN_MODEL || 'qwen3.8-flash';
+const REVIEW_RULES =
+  'Сейчас ты проводишь предварительную проверку полноты заявки (п. 4.1). Не ставь баллы, не оценивай шансы на одобрение и не пересказывай заявку. ' +
+  'Дай до 5 конкретных замечаний списком: чего не хватает или что сформулировано размыто, и как это исправить. Проверь, что ИКТ-составляющая описана понятно. ' +
+  'Если всё заполнено хорошо, так и скажи одной фразой.';
+
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+
+export function cleanMessages(raw) {
+  if (!Array.isArray(raw)) return null;
+  const msgs = raw
+    .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+    .slice(-12)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
+  if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return null;
+  return msgs;
+}
+
+export async function POST(request) {
+  const key = process.env.DASHSCOPE_API_KEY;
+  if (!key) return json(503, { error: 'Ассистент не настроен: нет DASHSCOPE_API_KEY' });
+
+  let body;
+  try { body = await request.json(); } catch { return json(400, { error: 'Некорректный запрос' }); }
+  const messages = cleanMessages(body?.messages);
+  if (!messages) return json(400, { error: 'Нет вопроса' });
+  const system = SYSTEM_PROMPT + (body?.mode === 'review' ? '\n\n' + REVIEW_RULES : '');
+
+  const payload = { model: MODEL, stream: true, temperature: 0.2, max_tokens: 900, messages: [{ role: 'system', content: system }, ...messages] };
+  if (process.env.QWEN_DISABLE_THINKING === 'true') payload.enable_thinking = false;
+
+  let upstream;
+  try {
+    upstream = await fetch(`${BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (e) {
+    return json(502, { error: 'Qwen недоступен' });
+  }
+  if (!upstream.ok || !upstream.body) {
+    const detail = await upstream.text().catch(() => '');
+    console.error('qwen error', upstream.status, detail.slice(0, 500));
+    return json(502, { error: 'Qwen вернул ошибку ' + upstream.status });
+  }
+
+  // SSE от Qwen -> простой текстовый поток для браузера. reasoning_content (размышления) не передаём.
+  const reader = upstream.body.getReader();
+  const dec = new TextDecoder();
+  const enc = new TextEncoder();
+  let buf = '';
+  const stream = new ReadableStream({
+    async pull(ctrl) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) { ctrl.close(); return; }
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        let out = '';
+        for (const line of lines) {
+          const t = line.trim();
+          if (!t.startsWith('data:')) continue;
+          const data = t.slice(5).trim();
+          if (data === '[DONE]') continue;
+          try { const delta = JSON.parse(data).choices?.[0]?.delta?.content; if (delta) out += delta; } catch { /* пропускаем битый чанк */ }
+        }
+        if (out) { ctrl.enqueue(enc.encode(out)); return; }
+      }
+    },
+    cancel() { reader.cancel().catch(() => {}); },
+  });
+  return new Response(stream, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
