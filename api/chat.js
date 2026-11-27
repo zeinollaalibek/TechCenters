@@ -1,6 +1,9 @@
 // POST /api/chat — ассистент по Программе резидентства на Qwen 3.8 (DashScope, OpenAI-совместимый API).
 // Ключ хранится только на сервере: переменная окружения DASHSCOPE_API_KEY.
 import { SYSTEM_PROMPT } from '../lib/kb.js';
+import { rateLimit, readBody, TooLarge, tooMany } from '../lib/protect.js';
+
+export const MAX_BODY = 64 * 1024;
 
 const BASE_URL = process.env.QWEN_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1';
 const MODEL = process.env.QWEN_MODEL || 'qwen3.8-flash';
@@ -22,11 +25,15 @@ export function cleanMessages(raw) {
 }
 
 export async function POST(request) {
+  const rl = await rateLimit('chat', request);
+  if (!rl.ok) return tooMany(rl.retryAfter, 'Слишком много вопросов подряд. Попробуйте через ' + Math.ceil(rl.retryAfter / 60) + ' мин.');
+
   const key = process.env.DASHSCOPE_API_KEY;
   if (!key) return json(503, { error: 'Ассистент не настроен: нет DASHSCOPE_API_KEY' });
 
   let body;
-  try { body = await request.json(); } catch { return json(400, { error: 'Некорректный запрос' }); }
+  try { body = JSON.parse((await readBody(request, MAX_BODY)).toString('utf8')); }
+  catch (e) { return e instanceof TooLarge ? json(413, { error: 'Слишком длинный запрос' }) : json(400, { error: 'Некорректный запрос' }); }
   const messages = cleanMessages(body?.messages);
   if (!messages) return json(400, { error: 'Нет вопроса' });
   const system = SYSTEM_PROMPT + (body?.mode === 'review' ? '\n\n' + REVIEW_RULES : '');

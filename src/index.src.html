@@ -126,6 +126,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .lead{font-size:var(--text-lg);color:var(--ink-2);max-width:60ch}
 .muted{color:var(--muted)}
 .small{font-size:var(--text-sm)}
+.hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
 .sr:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .sec-head{display:grid;gap:var(--space-md);max-width:760px;margin-bottom:clamp(32px,4vw,56px)}
 
@@ -533,14 +534,14 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
         <h3>Hardware</h3>
         <ul><li>Робототехника</li><li>Беспилотные летательные аппараты</li><li>Другие программно-аппаратные решения</li></ul>
         <p class="term">Срок резидентства <b>до 18 месяцев</b></p>
-        <form class="notify" data-notify="hardware" novalidate><label class="sr" for="n-hw">Email для уведомления о запуске Hardware</label><input id="n-hw" type="email" placeholder="Email" autocomplete="email" required><button class="btn ghost small-btn" type="submit">Сообщить</button></form>
+        <form class="notify" data-notify="hardware" novalidate><label class="sr" for="n-hw">Email для уведомления о запуске Hardware</label><input id="n-hw" type="email" placeholder="Email" autocomplete="email" required><div class="hp" aria-hidden="true"><label for="hp-hw">Сайт</label><input id="hp-hw" type="text" name="website" tabindex="-1" autocomplete="off"></div><button class="btn ghost small-btn" type="submit">Сообщить</button></form>
       </article>
       <article class="dir soon">
         <span class="state">Скоро</span>
         <h3>Искусственный интеллект</h3>
         <ul><li>Продукты на основе ИИ с отраслевым применением</li><li>Модели, агенты, инфраструктура данных</li></ul>
         <p class="term">Срок резидентства <b>до 12 месяцев</b></p>
-        <form class="notify" data-notify="ai" novalidate><label class="sr" for="n-ai">Email для уведомления о запуске направления ИИ</label><input id="n-ai" type="email" placeholder="Email" autocomplete="email" required><button class="btn ghost small-btn" type="submit">Сообщить</button></form>
+        <form class="notify" data-notify="ai" novalidate><label class="sr" for="n-ai">Email для уведомления о запуске направления ИИ</label><input id="n-ai" type="email" placeholder="Email" autocomplete="email" required><div class="hp" aria-hidden="true"><label for="hp-ai">Сайт</label><input id="hp-ai" type="text" name="website" tabindex="-1" autocomplete="off"></div><button class="btn ghost small-btn" type="submit">Сообщить</button></form>
       </article>
     </div>
   </div>
@@ -658,6 +659,7 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
     <div class="wiz">
       <ol class="steps" id="steps"></ol>
       <form class="panel" id="appForm" novalidate>
+        <div class="hp" aria-hidden="true"><label for="hp-app">Сайт</label><input id="hp-app" type="text" name="website" tabindex="-1" autocomplete="off"></div>
         <!-- 1 direction -->
         <section class="step on" data-step="0" aria-label="Направление">
           <h3>Выберите направление</h3>
@@ -885,10 +887,10 @@ if (!reduce && 'IntersectionObserver' in window) {
 /* ---------- notify (Hardware, AI) ---------- */
 $$('form[data-notify]').forEach((f) => f.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const inp = f.querySelector('input');
+  const inp = f.querySelector('input[type=email]');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inp.value.trim())) { inp.setAttribute('aria-invalid', 'true'); inp.focus(); toast('Проверьте email'); return; }
   inp.removeAttribute('aria-invalid');
-  const fd = new FormData(); fd.append('kind', 'waitlist'); fd.append('direction', f.dataset.notify); fd.append('email', inp.value.trim());
+  const fd = new FormData(); fd.append('kind', 'waitlist'); fd.append('direction', f.dataset.notify); fd.append('email', inp.value.trim()); fd.append('website', f.querySelector('input[name=website]').value);
   let ok = true;
   if (!isPreview()) { try { const r = await fetch('/api/apply', { method: 'POST', body: fd }); ok = r.ok; } catch (err) { ok = false; } }
   if (!ok) { toast('Не удалось отправить. Попробуйте позже.'); return; }
@@ -918,7 +920,11 @@ async function askAI(messages, onText, extraRules) {
     onText(r.text); return r.text;
   }
   const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, mode: extraRules ? 'review' : 'chat' }) });
-  if (!res.ok || !res.body) throw new Error('http ' + res.status);
+  if (!res.ok || !res.body) {
+    const e = new Error('http ' + res.status);
+    if (res.status === 429 || res.status === 413) e.userMsg = (await res.json().catch(() => ({}))).error;
+    throw e;
+  }
   const reader = res.body.getReader(), dec = new TextDecoder(); let acc = '';
   for (;;) { const { done, value } = await reader.read(); if (done) break; acc += dec.decode(value, { stream: true }); onText(acc); }
   return acc;
@@ -961,6 +967,7 @@ async function send(q) {
     const text = await askAI(history.slice(-12), (t) => { b.innerHTML = md(t) || b.innerHTML; log.scrollTop = log.scrollHeight; });
     history.push({ role: 'assistant', content: text });
   } catch (e) {
+    if (e.userMsg) { b.classList.add('err'); b.innerHTML = '<p>' + esc(e.userMsg) + '</p>'; history.pop(); busy = false; return; }
     const fb = localAnswer(q);
     b.classList.add('err'); b.innerHTML = '<p>Ассистент сейчас недоступен. Вот что сказано в Программе:</p>' + md(fb);
     history.pop();
@@ -1157,7 +1164,7 @@ $('#aiCheck').addEventListener('click', async () => {
   const text = reviewRows().map(([l, v]) => l + ': ' + v).join('\n');
   const rules = 'Сейчас ты проводишь предварительную проверку полноты заявки (п. 4.1). Не ставь баллы, не оценивай шансы на одобрение и не пересказывай заявку. Дай до 5 конкретных замечаний списком: чего не хватает или что сформулировано размыто, и как это исправить. Проверь, что ИКТ-составляющая описана понятно. Если всё заполнено хорошо, так и скажи одной фразой.';
   try { await askAI([{ role: 'user', content: 'Заявка:\n' + text }], (t) => { out.innerHTML = md(t); }, rules); }
-  catch (e) { out.textContent = 'Проверка сейчас недоступна. Заявку можно отправить и без неё.'; }
+  catch (e) { out.textContent = e.userMsg || 'Проверка сейчас недоступна. Заявку можно отправить и без неё.'; }
   btn.disabled = false;
 });
 

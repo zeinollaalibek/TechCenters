@@ -17,7 +17,8 @@ http.createServer(async (req, res) => {
       const handler = mod[req.method];
       if (!handler) { res.writeHead(405).end(); return; }
       const chunks = []; for await (const c of req) chunks.push(c);
-      const request = new Request(url, { method: req.method, headers: req.headers, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) });
+      const headers = { ...req.headers, 'x-forwarded-for': req.headers['x-forwarded-for'] || req.socket.remoteAddress };
+      const request = new Request(url, { method: req.method, headers, body: req.method === 'GET' ? undefined : Buffer.concat(chunks) });
       const out = await handler(request);
       res.writeHead(out.status, Object.fromEntries(out.headers));
       if (out.body) for await (const c of out.body) res.write(c);

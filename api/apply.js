@@ -2,10 +2,15 @@
 // Хранилище: Supabase (таблица residency_applications, бакет residency-files), если заданы SUPABASE_URL и SUPABASE_SERVICE_KEY.
 // Без них заявка только пишется в лог функции — для черновика и локальной проверки.
 import { scoreMedtech } from '../lib/scoring.js';
+import { rateLimit, readBody, TooLarge, tooMany } from '../lib/protect.js';
 
 const OPEN = ['medtech', 'gamedev'];
 const SOON = ['hardware', 'ai'];
 const MB = 1024 * 1024;
+// Vercel не пропускает тело больше 4,5 МБ. Временный лимит до перехода на прямую загрузку файлов в Storage.
+export const MAX_BODY = 4 * MB;
+// Поле-ловушка: скрыто от людей, боты его заполняют.
+export const HONEYPOT = 'website';
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 const emailOk = (v) => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 200;
 const urlOk = (v) => !v || (typeof v === 'string' && /^https?:\/\/\S+\.\S+$/i.test(v) && v.length <= 500);
@@ -60,10 +65,22 @@ async function insert(row) {
 }
 
 export async function POST(request) {
+  const rl = await rateLimit('apply', request);
+  if (!rl.ok) return tooMany(rl.retryAfter, 'Слишком много отправок с вашего адреса. Попробуйте через ' + Math.ceil(rl.retryAfter / 60) + ' мин.');
+
   let fd;
-  try { fd = await request.formData(); } catch { return json(400, { error: 'Некорректный запрос' }); }
+  try {
+    const raw = await readBody(request, MAX_BODY);
+    fd = await new Response(raw, { headers: { 'content-type': request.headers.get('content-type') || '' } }).formData();
+  } catch (e) {
+    if (e instanceof TooLarge) return json(413, { error: 'Файлы слишком большие: вместе не больше 4 МБ' });
+    return json(400, { error: 'Некорректный запрос' });
+  }
   const kind = fd.get('kind');
   const id = crypto.randomUUID();
+  const fakeOk = () => json(200, kind === 'application' ? { ok: true, id: id.slice(0, 8).toUpperCase() } : { ok: true });
+
+  if (str(fd.get(HONEYPOT), 500)) { console.warn('honeypot', kind); return fakeOk(); }
 
   if (kind === 'waitlist') {
     const email = str(fd.get('email'), 200), direction = fd.get('direction');
@@ -77,6 +94,7 @@ export async function POST(request) {
   let data;
   try { data = JSON.parse(fd.get('data')); } catch { return json(400, { error: 'Некорректные данные заявки' }); }
   if (!data || typeof data !== 'object') return json(400, { error: 'Некорректные данные заявки' });
+  if (str(data[HONEYPOT], 500)) { console.warn('honeypot', kind); return fakeOk(); }
 
   const errors = validateApplication(data);
   const deck = fd.get('deck');

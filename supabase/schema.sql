@@ -23,3 +23,34 @@ alter table public.residency_applications enable row level security;
 -- Приватный бакет для питч-деков и скриншотов.
 insert into storage.buckets (id, name, public) values ('residency-files', 'residency-files', false)
 on conflict (id) do nothing;
+
+-- Счётчики ограничения частоты для /api/chat и /api/apply. Ключ: название счётчика и хеш IP, сам IP не хранится.
+create table if not exists public.rate_limits (
+  key text not null,
+  window_start timestamptz not null,
+  hits integer not null default 0,
+  primary key (key, window_start)
+);
+alter table public.rate_limits enable row level security;
+
+create or replace function public.rate_limit_hit(p_key text, p_limit integer, p_window_seconds integer)
+returns table (allowed boolean, retry_after integer)
+language plpgsql
+set search_path = ''
+as $$
+declare
+  ws timestamptz := to_timestamp(floor(extract(epoch from now()) / p_window_seconds) * p_window_seconds);
+  h integer;
+begin
+  insert into public.rate_limits as r (key, window_start, hits) values (p_key, ws, 1)
+  on conflict (key, window_start) do update set hits = r.hits + 1
+  returning r.hits into h;
+  if random() < 0.01 then
+    delete from public.rate_limits where window_start < now() - interval '1 day';
+  end if;
+  return query select h <= p_limit, greatest(1, ceil(extract(epoch from ws) + p_window_seconds - extract(epoch from now())))::integer;
+end;
+$$;
+-- По умолчанию функцию может вызвать кто угодно, включая anon. Оставляем только service_role.
+revoke execute on function public.rate_limit_hit(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.rate_limit_hit(text, integer, integer) to service_role;
