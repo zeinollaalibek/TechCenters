@@ -43,7 +43,11 @@ export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
   try {
-    if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain', ...BASE_HEADERS }).end('ok'); return; }
+    if (url.pathname === '/healthz') {
+      // ВРЕМЕННО: диагностика заголовков IP на Render, показывает запрашивающему только его собственные заголовки. Убрать после настройки.
+      if (url.searchParams.get('debug') === 'ip') { const h = req.headers; res.writeHead(200, { 'content-type': 'application/json', ...BASE_HEADERS }).end(JSON.stringify({ cf: h['cf-connecting-ip'] || null, tci: h['true-client-ip'] || null, xff: h['x-forwarded-for'] || null, xreal: h['x-real-ip'] || null, socket: req.socket.remoteAddress, used: realIp(h, req.socket.remoteAddress) })); return; }
+      res.writeHead(200, { 'content-type': 'text/plain', ...BASE_HEADERS }).end('ok'); return;
+    }
 
     if (url.pathname.startsWith('/api/')) {
       const handler = await handlerFor(url.pathname, req.method);
