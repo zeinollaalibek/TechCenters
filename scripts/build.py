@@ -64,6 +64,11 @@ html = (src.replace("{{KB}}", kb.replace("</", "<\\/"))
 (ROOT / "public").mkdir(exist_ok=True)
 (ROOT / "public/index.html").write_text(html, encoding="utf-8")
 
+# Регистратура Офиса (/admin): тот же ЭКГ-след и пиксельный уровень на экране входа.
+admin = (ROOT / "src/admin.src.html").read_text(encoding="utf-8")
+(ROOT / "public/admin").mkdir(exist_ok=True)
+(ROOT / "public/admin/index.html").write_text(admin.replace("{{ECG}}", ecg_path()).replace("{{PIXELS}}", pixel_scene()), encoding="utf-8")
+
 js = ("// Сгенерировано scripts/build.py из lib/kb.md и lib/prompt.md. Не редактировать вручную.\n"
       f"export const KB = {json.dumps(kb, ensure_ascii=False)};\n"
       f"export const RULES = {json.dumps(rules, ensure_ascii=False)};\n"

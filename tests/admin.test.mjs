@@ -145,7 +145,7 @@ test('generated criteria match the landing form and the scoring table', () => {
 
 test('admin page ships no data and no scores; landing never mentions score internals', () => {
   const admin = readFileSync(new URL('../public/admin/index.html', import.meta.url), 'utf8');
-  assert.ok(!/sb_secret|SUPABASE_SERVICE_KEY|ADMIN_PASSWORD/.test(admin));
+  assert.ok(!/sb_secret|SUPABASE_SERVICE_KEY|eyJhbGci/.test(admin), "no keys in the admin page");
   const landing = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.ok(!/score_breakdown|MEDTECH_CONSIDER|Рассматриваем/.test(landing));
 });
