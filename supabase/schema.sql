@@ -56,3 +56,8 @@ $$;
 -- По умолчанию функцию может вызвать кто угодно, включая anon. Оставляем только service_role.
 revoke execute on function public.rate_limit_hit(text, integer, integer) from public, anon, authenticated;
 grant execute on function public.rate_limit_hit(text, integer, integer) to service_role;
+
+-- Права на таблицы явно: в новых проектах Supabase они не выдаются автоматически.
+-- Сервер (service_role) читает и пишет, anon и authenticated не получают ничего.
+revoke all on public.residency_applications, public.rate_limits from anon, authenticated;
+grant select, insert, update, delete on public.residency_applications, public.rate_limits to service_role;
