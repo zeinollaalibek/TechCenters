@@ -59,7 +59,8 @@ async function checkStored(uploadId, f) {
   while (head.length < 16) { const { done, value } = await reader.read(); if (done) break; head = Buffer.concat([head, value]); }
   reader.cancel().catch(() => {});
   const type = sniff(head);
-  if (!type || !rule.types.includes(type) || !(total > 0) || total > rule.size) throw new BadFile(f.field, rule.label);
+  if (!type || !rule.types.includes(type)) throw new BadFile(f.field, f.field === 'deck' ? 'Файл повреждён или это не PDF' : 'Файл повреждён или это не PNG, JPEG или WEBP');
+  if (!(total > 0) || total > rule.size) throw new BadFile(f.field, rule.label);
   return { type, size: total };
 }
 class BadFile extends Error { constructor(field, msg) { super(msg); this.field = field; } }

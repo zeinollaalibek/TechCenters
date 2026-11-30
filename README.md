@@ -11,8 +11,12 @@ lib/prompt.md         правила ассистента
 lib/kb.js             сгенерировано из kb.md и prompt.md
 lib/scoring.js        баллы MedTech по 12 критериям (макс. 31, пороги 20 и 12)
 api/chat.js           POST /api/chat, прокси к Qwen, ключ только на сервере
-api/apply.js          POST /api/apply, заявки и лист ожидания, балл считается на сервере
-supabase/schema.sql   таблица заявок и приватный бакет для файлов
+api/apply.js          POST /api/apply, заявки и лист ожидания (JSON), балл считается на сервере
+api/upload.js         POST /api/upload, подписанные ссылки для загрузки файлов прямо в Storage
+lib/protect.js        ограничение частоты по IP и лимит размера тела запроса
+lib/files.js          правила для файлов и проверка типа по первым байтам
+lib/supabase.js       запросы к Supabase с сервера
+supabase/schema.sql   таблицы заявок и счётчиков, функция rate_limit_hit, приватный бакет, права
 scripts/build.py      сборка страницы и kb.js
 scripts/dev.mjs       локальный сервер
 tests/                тесты API (npm test)
@@ -30,7 +34,13 @@ npm test
 ## Деплой на Vercel
 1. Залить репозиторий, Framework preset: Other. Сборка не нужна, `public/` и `lib/kb.js` уже собраны.
 2. В Environment Variables задать `DASHSCOPE_API_KEY`, при необходимости `QWEN_MODEL`, `QWEN_BASE_URL`.
-3. Для хранения заявок: выполнить `supabase/schema.sql` в Supabase и задать `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`. Без них заявки только пишутся в лог функции.
+3. Для хранения заявок: выполнить `supabase/schema.sql` в Supabase SQL Editor и задать `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (secret key `sb_secret_...` или старый service_role). Без них заявки только пишутся в лог функции, а ограничение частоты считается в памяти.
+
+## Файлы заявки
+Vercel не принимает тело запроса больше 4,5 МБ, поэтому файлы идут мимо функций: браузер получает в `/api/upload` одноразовые ссылки и грузит файлы прямо в приватный бакет (`pending/<upload_id>/`). `/api/apply` проверяет размер и тип файла по первым байтам и переносит его в папку заявки. Бакет сам ограничивает размер (10 МБ) и типы (PDF, PNG, JPEG, WEBP).
+
+## Защита API
+`/api/chat`: 20 запросов за 10 минут с IP, тело до 64 КБ. `/api/apply`: 5 в час, до 256 КБ. `/api/upload`: 10 в час. Счётчики в таблице `rate_limits`, IP хранится только как хеш. В формах есть скрытое поле-ловушка `website`: если оно заполнено, бот получает обычный ответ, но ничего не сохраняется.
 
 После правки `lib/kb.md`, `lib/prompt.md` или `src/index.src.html` выполнить `python3 scripts/build.py` и закоммитить результат.
 
@@ -45,5 +55,5 @@ OpenAI-совместимый endpoint DashScope, модель по умолча
 ## Перед продом
 - Вписать перечень мер поддержки и сумму SAFE (плейсхолдеры на странице и в `lib/kb.md`).
 - Ссылки на Программу, формы Соглашения и SAFE, методические документы в футере.
-- Ограничение частоты запросов к `/api/chat` и `/api/apply` (Vercel Firewall).
-- Подтверждение email и защита от ботов в форме.
+- Подтверждение email.
+- Регулярная очистка брошенных загрузок в `pending/` (файлы, по которым заявку так и не отправили).
