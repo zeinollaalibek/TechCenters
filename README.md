@@ -24,7 +24,7 @@ tests/                тесты API (npm test)
 
 ## Запуск локально
 ```
-cp .env.example .env   # вписать DASHSCOPE_API_KEY
+cp .env.example .env   # вписать LLM_API_KEY и ключи Supabase
 set -a; . ./.env; set +a
 npm run dev            # http://localhost:3000
 npm test
@@ -33,7 +33,7 @@ npm test
 
 ## Деплой на Vercel
 1. Залить репозиторий, Framework preset: Other. Сборка не нужна, `public/` и `lib/kb.js` уже собраны.
-2. В Environment Variables задать `DASHSCOPE_API_KEY`, при необходимости `QWEN_MODEL`, `QWEN_BASE_URL`.
+2. В Environment Variables задать `LLM_API_KEY`, при необходимости `LLM_MODEL`, `LLM_BASE_URL`.
 3. Для хранения заявок: выполнить `supabase/schema.sql` в Supabase SQL Editor и задать `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (secret key `sb_secret_...` или старый service_role). Без них заявки только пишутся в лог функции, а ограничение частоты считается в памяти.
 
 ## Файлы заявки
@@ -45,7 +45,7 @@ Vercel не принимает тело запроса больше 4,5 МБ, п
 После правки `lib/kb.md`, `lib/prompt.md` или `src/index.src.html` выполнить `python3 scripts/build.py` и закоммитить результат.
 
 ## Qwen 3.8
-OpenAI-совместимый endpoint DashScope, модель по умолчанию `qwen3.8-flash`. Ответ стримится, размышления модели (`reasoning_content`) пользователю не передаются. Base URL зависит от региона аккаунта, сверьте с консолью Model Studio.
+Через Alem Plus: OpenAI-совместимый API `https://llm.alem.ai/v1`, модель `qwen3-8`, ключ на plus.alem.ai. Ответ стримится. Размышления модели по умолчанию выключены (`chat_template_kwargs.enable_thinking=false`), а если включить `LLM_THINKING=true`, `reasoning_content` всё равно не передаётся пользователю.
 
 ## Что показываем заявителю, а что нет
 Не показываем: правовые основания (п. 2.1), целевые показатели Офиса (п. 2.4), пилотный режим программы (п. 2.9), регламент заседаний Комиссии (п. 9.2–9.4), баллы и пороги диагностики. Формулировки уровней в анкете MedTech переписаны от лица заявителя («Конкурентов пока не анализировали» вместо «Не следит за конкурентами»), смысл уровней и баллы не менялись.

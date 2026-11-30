@@ -935,9 +935,10 @@ function md(t) {
   const close = () => { if (list) { html += '</' + list + '>'; list = null; } };
   for (const raw of lines) {
     const l = raw.trim();
-    const ul = l.match(/^[-•]\s+(.*)/), ol = l.match(/^\d+[.)]\s+(.*)/);
+    // Модель пишет списки и через «-», и через «*»; пустые строки между пунктами не разрывают список.
+    const ul = l.match(/^[-•*]\s+(.*)/), ol = l.match(/^\d+[.)]\s+(.*)/);
     if (ul || ol) { const tag = ul ? 'ul' : 'ol'; if (list !== tag) { close(); html += '<' + tag + '>'; list = tag; } html += '<li>' + inline((ul || ol)[1]) + '</li>'; }
-    else if (!l) close();
+    else if (!l) continue;
     else { close(); html += '<p>' + inline(l.replace(/^#+\s*/, '')) + '</p>'; }
   }
   close(); return html;

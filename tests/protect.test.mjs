@@ -5,7 +5,7 @@ import { rateLimit, readBody, clientIp, TooLarge, _resetMemory, LIMITS } from '.
 import { POST as apply, MAX_BODY as APPLY_MAX } from '../api/apply.js';
 import { POST as chat, MAX_BODY as CHAT_MAX } from '../api/chat.js';
 
-delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; delete process.env.DASHSCOPE_API_KEY;
+delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; delete process.env.DASHSCOPE_API_KEY; delete process.env.LLM_API_KEY;
 beforeEach(() => _resetMemory());
 
 const req = (url, ip, init = {}) => new Request(url, { method: 'POST', ...init, headers: { 'x-forwarded-for': ip, ...(init.headers || {}) } });
@@ -59,11 +59,11 @@ test('readBody enforces the limit by content-length and by actual size', async (
 });
 
 test('/api/chat rejects bodies over the limit with 413', async () => {
-  process.env.DASHSCOPE_API_KEY = 'sk-test';
+  process.env.LLM_API_KEY = 'sk-test';
   try {
     const big = JSON.stringify({ messages: [{ role: 'user', content: 'я'.repeat(CHAT_MAX) }] });
     assert.equal((await chat(chatReq('6.6.6.6', big))).status, 413);
-  } finally { delete process.env.DASHSCOPE_API_KEY; }
+  } finally { delete process.env.LLM_API_KEY; }
 });
 
 test('/api/apply rejects bodies over the limit with 413', async () => {
