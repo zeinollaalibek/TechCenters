@@ -20,9 +20,11 @@ create index if not exists residency_applications_created_idx on public.residenc
 create index if not exists residency_applications_dir_idx on public.residency_applications (direction, kind);
 alter table public.residency_applications enable row level security;
 
--- Приватный бакет для питч-деков и скриншотов.
-insert into storage.buckets (id, name, public) values ('residency-files', 'residency-files', false)
-on conflict (id) do nothing;
+-- Приватный бакет для питч-деков и скриншотов. Лимиты дублируют проверки сервера: до 10 МБ, только PDF и картинки.
+-- Браузер грузит файлы сюда по подписанным ссылкам из /api/upload, политик для anon нет.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('residency-files', 'residency-files', false, 10485760, array['application/pdf', 'image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
 -- Счётчики ограничения частоты для /api/chat и /api/apply. Ключ: название счётчика и хеш IP, сам IP не хранится.
 create table if not exists public.rate_limits (

@@ -890,9 +890,9 @@ $$('form[data-notify]').forEach((f) => f.addEventListener('submit', async (e) =>
   const inp = f.querySelector('input[type=email]');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inp.value.trim())) { inp.setAttribute('aria-invalid', 'true'); inp.focus(); toast('Проверьте email'); return; }
   inp.removeAttribute('aria-invalid');
-  const fd = new FormData(); fd.append('kind', 'waitlist'); fd.append('direction', f.dataset.notify); fd.append('email', inp.value.trim()); fd.append('website', f.querySelector('input[name=website]').value);
+  const body = JSON.stringify({ kind: 'waitlist', direction: f.dataset.notify, email: inp.value.trim(), website: f.querySelector('input[name=website]').value });
   let ok = true;
-  if (!isPreview()) { try { const r = await fetch('/api/apply', { method: 'POST', body: fd }); ok = r.ok; } catch (err) { ok = false; } }
+  if (!isPreview()) { try { const r = await fetch('/api/apply', { method: 'POST', headers: { 'content-type': 'application/json' }, body }); ok = r.ok; } catch (err) { ok = false; } }
   if (!ok) { toast('Не удалось отправить. Попробуйте позже.'); return; }
   const done = document.createElement('p'); done.className = 'notify-done'; done.textContent = 'Сообщим о запуске на ' + inp.value.trim();
   f.replaceWith(done);
@@ -1171,12 +1171,28 @@ $('#aiCheck').addEventListener('click', async () => {
 async function submit() {
   const btn = $('#next'); btn.disabled = true; btn.textContent = 'Отправляем';
   const o = collect();
-  const fd = new FormData(); fd.append('kind', 'application'); fd.append('data', JSON.stringify(o));
-  if (deckIn.files[0]) fd.append('deck', deckIn.files[0]);
-  shots.forEach((f) => fd.append('shots', f));
+  const list = (deckIn.files[0] ? [['deck', deckIn.files[0]]] : []).concat(o.direction === 'gamedev' ? shots.map((f) => ['shots', f]) : []);
+  const meta = list.map(([field, f]) => ({ field, name: f.name, size: f.size, type: f.type }));
+  const post = async (url, body) => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.fields ? Object.values(j.fields)[0] : j.error || 'Ошибка ' + r.status); return j; };
   let res = null, err = null;
   if (isPreview()) res = { ok: true, id: 'preview-' + Date.now().toString(36), preview: true };
-  else { try { const r = await fetch('/api/apply', { method: 'POST', body: fd }); res = await r.json().catch(() => ({})); if (!r.ok) err = res.error || 'Ошибка ' + r.status; } catch (e) { err = 'Нет соединения с сервером'; } }
+  else {
+    try {
+      let files = [], upload_id = null;
+      if (list.length) {
+        btn.textContent = 'Загружаем файлы';
+        const up = await post('/api/upload', { direction: o.direction, files: meta });
+        upload_id = up.upload_id;
+        // Файлы идут прямо в хранилище Офиса по одноразовым ссылкам, мимо сервера заявок.
+        await Promise.all(up.uploads.map(async (u, i) => {
+          if (u.url) { const r = await fetch(u.url, { method: 'PUT', headers: { 'content-type': list[i][1].type }, body: list[i][1] }); if (!r.ok) throw new Error('Не удалось загрузить файл ' + list[i][1].name); }
+        }));
+        files = up.uploads.map((u, i) => ({ ...meta[i], path: u.path }));
+        btn.textContent = 'Отправляем';
+      }
+      res = await post('/api/apply', { kind: 'application', data: o, upload_id, files });
+    } catch (e) { err = e instanceof TypeError ? 'Нет соединения с сервером' : e.message; }
+  }
   btn.disabled = false; btn.textContent = 'Отправить заявку';
   if (err) { toast(err); return; }
   store.del('rp_draft');

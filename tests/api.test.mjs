@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { scoreMedtech, MEDTECH_POINTS } from '../lib/scoring.js';
 import { validateApplication, POST as apply } from '../api/apply.js';
+const post = (body) => apply(new Request('http://x/api/apply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+const deckMeta = { field: 'deck', name: 'deck.pdf', size: 10, type: 'application/pdf', path: 'pending/00000000-0000-0000-0000-000000000000/0_deck.pdf' };
 import { cleanMessages } from '../api/chat.js';
 
 const allBest = Object.fromEntries(Object.keys(MEDTECH_POINTS).map((k) => [`c_${k}`, '0']));
@@ -40,11 +42,7 @@ test('closed directions and bad BIN are rejected', () => {
 });
 
 test('apply endpoint never returns the score to the applicant', async () => {
-  const fd = new FormData();
-  fd.append('kind', 'application');
-  fd.append('data', JSON.stringify({ ...base, direction: 'medtech', ...allBest }));
-  fd.append('deck', new File([new Uint8Array(10)], 'deck.pdf', { type: 'application/pdf' }));
-  const res = await apply(new Request('http://x/api/apply', { method: 'POST', body: fd }));
+  const res = await post({ kind: 'application', data: { ...base, direction: 'medtech', ...allBest }, upload_id: '00000000-0000-0000-0000-000000000000', files: [deckMeta] });
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.ok, true);
@@ -52,19 +50,14 @@ test('apply endpoint never returns the score to the applicant', async () => {
 });
 
 test('medtech without pitch deck is rejected with field errors', async () => {
-  const fd = new FormData();
-  fd.append('kind', 'application');
-  fd.append('data', JSON.stringify({ ...base, direction: 'medtech', ...allBest }));
-  const res = await apply(new Request('http://x/api/apply', { method: 'POST', body: fd }));
+  const res = await post({ kind: 'application', data: { ...base, direction: 'medtech', ...allBest }, files: [] });
   assert.equal(res.status, 422);
   assert.ok((await res.json()).fields.deck);
 });
 
 test('waitlist accepts only coming-soon directions', async () => {
-  const ok = new FormData(); ok.append('kind', 'waitlist'); ok.append('direction', 'ai'); ok.append('email', 'a@b.kz');
-  assert.equal((await apply(new Request('http://x', { method: 'POST', body: ok }))).status, 200);
-  const bad = new FormData(); bad.append('kind', 'waitlist'); bad.append('direction', 'medtech'); bad.append('email', 'a@b.kz');
-  assert.equal((await apply(new Request('http://x', { method: 'POST', body: bad }))).status, 400);
+  assert.equal((await post({ kind: 'waitlist', direction: 'ai', email: 'a@b.kz' })).status, 200);
+  assert.equal((await post({ kind: 'waitlist', direction: 'medtech', email: 'a@b.kz' })).status, 400);
 });
 
 test('chat input is trimmed to the last 12 messages and must end with the user', () => {

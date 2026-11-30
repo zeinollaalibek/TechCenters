@@ -1,14 +1,17 @@
-// POST /api/apply — приём заявок на резидентство и подписок на запуск направлений.
+// POST /api/apply — приём заявок на резидентство и подписок на запуск направлений. Тело: JSON.
+// Файлы браузер заранее загружает в Storage по ссылкам из /api/upload; здесь сервер проверяет их размер и сигнатуру
+// и переносит из pending/<upload_id>/ в папку заявки.
 // Хранилище: Supabase (таблица residency_applications, бакет residency-files), если заданы SUPABASE_URL и SUPABASE_SERVICE_KEY.
 // Без них заявка только пишется в лог функции — для черновика и локальной проверки.
 import { scoreMedtech } from '../lib/scoring.js';
 import { rateLimit, readBody, TooLarge, tooMany } from '../lib/protect.js';
+import { hasDb, sb, BUCKET } from '../lib/supabase.js';
+import { FILE_RULES, validateFileMeta, sniff } from '../lib/files.js';
 
 const OPEN = ['medtech', 'gamedev'];
 const SOON = ['hardware', 'ai'];
-const MB = 1024 * 1024;
-// Vercel не пропускает тело больше 4,5 МБ. Временный лимит до перехода на прямую загрузку файлов в Storage.
-export const MAX_BODY = 4 * MB;
+// Только JSON заявки, файлы идут мимо функции.
+export const MAX_BODY = 256 * 1024;
 // Поле-ловушка: скрыто от людей, боты его заполняют.
 export const HONEYPOT = 'website';
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -44,46 +47,50 @@ export function validateApplication(d) {
   return e;
 }
 
-async function supabase(path, init) {
-  const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_KEY;
-  const res = await fetch(url.replace(/\/$/, '') + path, { ...init, headers: { apikey: key, authorization: `Bearer ${key}`, ...(init.headers || {}) } });
-  if (!res.ok) throw new Error(`supabase ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res;
+// Проверяет загруженный файл: он лежит в папке этой загрузки, размер в пределах правил, сигнатура совпадает с типом.
+async function checkStored(uploadId, f) {
+  const rule = FILE_RULES[f.field];
+  if (typeof f.path !== 'string' || !f.path.startsWith(`pending/${uploadId}/`) || f.path.includes('..')) throw new BadFile(f.field, 'Файл не найден, загрузите его заново');
+  let res;
+  try { res = await sb(`/storage/v1/object/${BUCKET}/${f.path}`, { headers: { range: 'bytes=0-15' } }); }
+  catch { throw new BadFile(f.field, 'Файл не загрузился, попробуйте ещё раз'); }
+  const total = Number((res.headers.get('content-range') || '').split('/')[1]) || Number(res.headers.get('content-length'));
+  const reader = res.body.getReader(); let head = Buffer.alloc(0);
+  while (head.length < 16) { const { done, value } = await reader.read(); if (done) break; head = Buffer.concat([head, value]); }
+  reader.cancel().catch(() => {});
+  const type = sniff(head);
+  if (!type || !rule.types.includes(type) || !(total > 0) || total > rule.size) throw new BadFile(f.field, rule.label);
+  return { type, size: total };
 }
-const hasDb = () => !!(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY);
-const safeName = (n) => String(n || 'file').replace(/[^\w.\-]+/g, '_').slice(-80);
+class BadFile extends Error { constructor(field, msg) { super(msg); this.field = field; } }
 
-async function uploadFile(id, file) {
-  const path = `${id}/${Date.now()}_${safeName(file.name)}`;
-  await supabase(`/storage/v1/object/residency-files/${path}`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream' }, body: Buffer.from(await file.arrayBuffer()) });
-  return { path, name: file.name, size: file.size, type: file.type };
+async function moveFile(id, i, f) {
+  const dest = `${id}/${f.path.split('/').pop()}`;
+  await sb('/storage/v1/object/move', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bucketId: BUCKET, sourceKey: f.path, destinationKey: dest }) });
+  return dest;
 }
 
 async function insert(row) {
   if (!hasDb()) { console.log('application (no db configured)', JSON.stringify(row).slice(0, 2000)); return; }
-  await supabase('/rest/v1/residency_applications', { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(row) });
+  await sb('/rest/v1/residency_applications', { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(row) });
 }
 
 export async function POST(request) {
   const rl = await rateLimit('apply', request);
   if (!rl.ok) return tooMany(rl.retryAfter, 'Слишком много отправок с вашего адреса. Попробуйте через ' + Math.ceil(rl.retryAfter / 60) + ' мин.');
 
-  let fd;
-  try {
-    const raw = await readBody(request, MAX_BODY);
-    fd = await new Response(raw, { headers: { 'content-type': request.headers.get('content-type') || '' } }).formData();
-  } catch (e) {
-    if (e instanceof TooLarge) return json(413, { error: 'Файлы слишком большие: вместе не больше 4 МБ' });
-    return json(400, { error: 'Некорректный запрос' });
-  }
-  const kind = fd.get('kind');
+  let body;
+  try { body = JSON.parse((await readBody(request, MAX_BODY)).toString('utf8')); }
+  catch (e) { return e instanceof TooLarge ? json(413, { error: 'Слишком длинная заявка' }) : json(400, { error: 'Некорректный запрос' }); }
+  if (!body || typeof body !== 'object') return json(400, { error: 'Некорректный запрос' });
+  const kind = body.kind;
   const id = crypto.randomUUID();
   const fakeOk = () => json(200, kind === 'application' ? { ok: true, id: id.slice(0, 8).toUpperCase() } : { ok: true });
 
-  if (str(fd.get(HONEYPOT), 500)) { console.warn('honeypot', kind); return fakeOk(); }
+  if (str(body[HONEYPOT], 500)) { console.warn('honeypot', kind); return fakeOk(); }
 
   if (kind === 'waitlist') {
-    const email = str(fd.get('email'), 200), direction = fd.get('direction');
+    const email = str(body.email, 200), direction = body.direction;
     if (!emailOk(email) || !SOON.includes(direction)) return json(400, { error: 'Проверьте email' });
     try { await insert({ id, kind: 'waitlist', direction, email, payload: {}, status: 'Подписка на запуск' }); }
     catch (e) { console.error(e); return json(500, { error: 'Не удалось сохранить' }); }
@@ -91,18 +98,15 @@ export async function POST(request) {
   }
 
   if (kind !== 'application') return json(400, { error: 'Неизвестный тип запроса' });
-  let data;
-  try { data = JSON.parse(fd.get('data')); } catch { return json(400, { error: 'Некорректные данные заявки' }); }
-  if (!data || typeof data !== 'object') return json(400, { error: 'Некорректные данные заявки' });
+  const data = body.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return json(400, { error: 'Некорректные данные заявки' });
   if (str(data[HONEYPOT], 500)) { console.warn('honeypot', kind); return fakeOk(); }
 
   const errors = validateApplication(data);
-  const deck = fd.get('deck');
-  const shots = fd.getAll('shots').filter((f) => f && typeof f === 'object' && f.size);
-  const hasDeck = deck && typeof deck === 'object' && deck.size > 0;
-  if (data.direction === 'medtech' && !hasDeck) errors.deck = 'Нужен питч-дек';
-  if (hasDeck && (deck.type !== 'application/pdf' || deck.size > 10 * MB)) errors.deck = 'Питч-дек: PDF до 10 МБ';
-  if (shots.length > 5 || shots.some((f) => !/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 5 * MB)) errors.shots = 'Скриншоты: до 5 изображений по 5 МБ';
+  const files = Array.isArray(body.files) ? body.files : [];
+  Object.assign(errors, validateFileMeta(data.direction, files));
+  const uploadId = typeof body.upload_id === 'string' && /^[0-9a-f-]{36}$/.test(body.upload_id) ? body.upload_id : null;
+  if (files.length && !uploadId) errors.files = 'Файлы не загружены';
 
   let score = null;
   if (data.direction === 'medtech') {
@@ -111,16 +115,22 @@ export async function POST(request) {
   }
   if (Object.keys(errors).length) return json(422, { error: 'Заявка заполнена не полностью', fields: errors });
 
-  try {
-    const files = [];
-    if (hasDb()) {
-      if (hasDeck) files.push(await uploadFile(id, deck));
-      for (const f of shots) files.push(await uploadFile(id, f));
+  const stored = [];
+  if (hasDb()) {
+    try { for (const f of files) stored.push({ f, ...(await checkStored(uploadId, f)) }); }
+    catch (e) {
+      if (e instanceof BadFile) return json(422, { error: 'Проверьте файлы', fields: { [e.field]: e.message } });
+      console.error(e); return json(500, { error: 'Не удалось проверить файлы. Попробуйте позже.' });
     }
+  }
+
+  try {
+    const saved = [];
+    for (const [i, s] of stored.entries()) saved.push({ field: s.f.field, path: await moveFile(id, i, s.f), name: str(s.f.name, 200), size: s.size, type: s.type });
     await insert({
       id, public_id: id.slice(0, 8).toUpperCase(), kind: 'application', direction: data.direction, email: data.email,
       project_name: str(data.project_name, 200), applicant_name: str(data.full_name, 200),
-      payload: data, files,
+      payload: data, files: hasDb() ? saved : files.map((f) => ({ field: f.field, name: str(f.name, 200), size: f.size, type: f.type })),
       score: score ? score.total : null, score_breakdown: score ? score.breakdown : null, segment: score ? score.segment : null,
       status: 'Новая заявка',
     });

@@ -10,11 +10,8 @@ beforeEach(() => _resetMemory());
 
 const req = (url, ip, init = {}) => new Request(url, { method: 'POST', ...init, headers: { 'x-forwarded-for': ip, ...(init.headers || {}) } });
 const chatReq = (ip, body = '{}') => req('http://x/api/chat', ip, { headers: { 'content-type': 'application/json' }, body });
-const waitlist = (ip, extra = {}) => {
-  const fd = new FormData(); fd.append('kind', 'waitlist'); fd.append('direction', 'ai'); fd.append('email', 'a@b.kz');
-  for (const [k, v] of Object.entries(extra)) fd.append(k, v);
-  return req('http://x/api/apply', ip, { body: fd });
-};
+const applyReq = (ip, body) => req('http://x/api/apply', ip, { headers: { 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const waitlist = (ip, extra = {}) => applyReq(ip, { kind: 'waitlist', direction: 'ai', email: 'a@b.kz', ...extra });
 
 test('limits match the spec: chat 20 per 10 min, apply 5 per hour', () => {
   assert.deepEqual(LIMITS.chat, { limit: 20, window: 600 });
@@ -70,11 +67,9 @@ test('/api/chat rejects bodies over the limit with 413', async () => {
 });
 
 test('/api/apply rejects bodies over the limit with 413', async () => {
-  const fd = new FormData(); fd.append('kind', 'application'); fd.append('data', '{}');
-  fd.append('deck', new File([new Uint8Array(APPLY_MAX + 1)], 'deck.pdf', { type: 'application/pdf' }));
-  const res = await apply(req('http://x/api/apply', '7.7.7.7', { body: fd }));
+  const res = await apply(applyReq('7.7.7.7', JSON.stringify({ kind: 'application', data: { description: 'x'.repeat(APPLY_MAX) } })));
   assert.equal(res.status, 413);
-  assert.match((await res.json()).error, /4 МБ/);
+  assert.equal(APPLY_MAX, 256 * 1024, 'files no longer pass through the function');
 });
 
 test('honeypot: bot gets a normal-looking answer, nothing is stored', async () => {
@@ -82,8 +77,7 @@ test('honeypot: bot gets a normal-looking answer, nothing is stored', async () =
   try {
     const w = await apply(waitlist('8.8.8.8', { website: 'http://spam.example' }));
     assert.equal(w.status, 200); assert.deepEqual(await w.json(), { ok: true });
-    const fd = new FormData(); fd.append('kind', 'application'); fd.append('data', JSON.stringify({ website: 'http://spam.example' }));
-    const a = await apply(req('http://x/api/apply', '8.8.8.8', { body: fd }));
+    const a = await apply(applyReq('8.8.8.8', { kind: 'application', data: { website: 'http://spam.example' } }));
     assert.equal(a.status, 200);
     const body = await a.json();
     assert.equal(body.ok, true); assert.match(body.id, /^[0-9A-F]{8}$/);
@@ -95,17 +89,18 @@ test('limiter uses Supabase RPC when configured, stores only a hash of the IP', 
   let seen = [];
   const mock = http.createServer(async (rq, rs) => {
     const chunks = []; for await (const c of rq) chunks.push(c);
-    seen.push({ path: rq.url, auth: rq.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) });
+    seen.push({ path: rq.url, auth: rq.headers.authorization, apikey: rq.headers.apikey, body: JSON.parse(Buffer.concat(chunks)) });
     rs.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify([{ allowed: seen.length < 2, retry_after: 120 }]));
   });
   await new Promise((r) => mock.listen(0, r));
-  process.env.SUPABASE_URL = `http://127.0.0.1:${mock.address().port}`; process.env.SUPABASE_SERVICE_KEY = 'service';
+  process.env.SUPABASE_URL = `http://127.0.0.1:${mock.address().port}`; process.env.SUPABASE_SERVICE_KEY = 'sb_secret_test';
   try {
     assert.equal((await chat(chatReq('9.9.9.9'))).status, 503, 'allowed, then no Qwen key');
     const res = await chat(chatReq('9.9.9.9'));
     assert.equal(res.status, 429); assert.equal(res.headers.get('retry-after'), '120');
     assert.equal(seen[0].path, '/rest/v1/rpc/rate_limit_hit');
-    assert.equal(seen[0].auth, 'Bearer service');
+    assert.equal(seen[0].apikey, 'sb_secret_test');
+    assert.equal(seen[0].auth, undefined, 'new secret keys go only in apikey');
     assert.deepEqual({ ...seen[0].body, p_key: undefined }, { p_key: undefined, p_limit: 20, p_window_seconds: 600 });
     assert.match(seen[0].body.p_key, /^chat:[0-9a-f]{32}$/);
     assert.ok(!seen[0].body.p_key.includes('9.9.9.9'));
