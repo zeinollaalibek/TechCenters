@@ -8,7 +8,7 @@ export const MAX_BODY = 64 * 1024;
 const BASE_URL = () => (process.env.LLM_BASE_URL || process.env.QWEN_BASE_URL || 'https://llm.alem.ai/v1').replace(/\/$/, '');
 const MODEL = () => process.env.LLM_MODEL || process.env.QWEN_MODEL || 'qwen3-8';
 const REVIEW_RULES =
-  'Сейчас ты проводишь предварительную проверку полноты заявки (п. 4.1). Не ставь баллы, не оценивай шансы на одобрение и не пересказывай заявку. ' +
+  'Сейчас ты проводишь предварительную проверку полноты заявки. Не ставь баллы, не оценивай шансы на одобрение и не пересказывай заявку. ' +
   'Дай до 5 конкретных замечаний списком: чего не хватает или что сформулировано размыто, и как это исправить. Проверь, что ИКТ-составляющая описана понятно. ' +
   'Если всё заполнено хорошо, так и скажи одной фразой.';
 
@@ -63,12 +63,12 @@ export async function POST(request) {
   const reader = upstream.body.getReader();
   const dec = new TextDecoder();
   const enc = new TextEncoder();
-  let buf = '', started = false;
+  let buf = '', started = false, pending = '';
   const stream = new ReadableStream({
     async pull(ctrl) {
       for (;;) {
         const { done, value } = await reader.read();
-        if (done) { ctrl.close(); return; }
+        if (done) { if (pending.trim()) ctrl.enqueue(enc.encode(pending)); ctrl.close(); return; }
         buf += dec.decode(value, { stream: true });
         const lines = buf.split('\n');
         buf = lines.pop();
@@ -81,6 +81,9 @@ export async function POST(request) {
           try { const delta = JSON.parse(data).choices?.[0]?.delta?.content; if (delta) out += delta; } catch { /* пропускаем битый чанк */ }
         }
         if (!started) { out = out.replace(/^\s+/, ''); started = !!out; }
+        // Длинное тире на странице запрещено: меняем на двоеточие. Хвостовой пробел держим до следующего куска, чтобы не получить «SAFE : это».
+        out = (pending + out).replace(/\s*—\s*/g, ': '); pending = '';
+        if (/\s$/.test(out)) { pending = out.match(/\s+$/)[0]; out = out.replace(/\s+$/, ''); }
         if (out) { ctrl.enqueue(enc.encode(out)); return; }
       }
     },

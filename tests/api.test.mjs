@@ -77,7 +77,8 @@ test('chat streams Qwen content, drops reasoning, sends the system prompt', asyn
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: {"choices":[{"delta":{"reasoning_content":"думаю"}}]}\n\n');
     res.write('data: {"choices":[{"delta":{"content":"\\n\\nСрок до 12 "}}]}\n\n');
-    res.write('data: {"choices":[{"delta":{"content":"месяцев (п. 5.3)."}}]}\n\ndata: [DONE]\n\n');
+    res.write('data: {"choices":[{"delta":{"content":"месяцев. SAFE "}}]}\n\n');
+    res.write('data: {"choices":[{"delta":{"content":"— это документ."}}]}\n\ndata: [DONE]\n\n');
     res.end();
   });
   await new Promise((r) => mock.listen(0, r));
@@ -86,7 +87,7 @@ test('chat streams Qwen content, drops reasoning, sends the system prompt', asyn
   const { POST: chat } = await import('../api/chat.js?mock');
   const res = await chat(new Request('http://x/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Сколько длится?' }] }) }));
   assert.equal(res.status, 200);
-  assert.equal(await res.text(), 'Срок до 12 месяцев (п. 5.3).');
+  assert.equal(await res.text(), 'Срок до 12 месяцев. SAFE: это документ.', 'no leading blank lines, no long dash even across chunks');
   assert.equal(seen.auth, 'Bearer sk-test');
   assert.equal(seen.body.model, 'qwen3-8');
   assert.deepEqual(seen.body.chat_template_kwargs, { enable_thinking: false }, 'thinking is off by default');

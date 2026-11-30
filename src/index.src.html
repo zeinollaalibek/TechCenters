@@ -411,7 +411,9 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
 @media(max-width:900px){.foot{grid-template-columns:minmax(0,1fr)}}
 .foot ul{list-style:none;padding:0;margin:var(--space-xs) 0 0;display:grid;gap:var(--space-xs);font-size:var(--text-sm)}
 .foot a{color:var(--ink-2)}
-.foot .fine{margin-top:var(--space-xl);font-size:var(--text-xs);color:var(--muted);grid-column:1/-1}
+.doc{font-weight:600}.doc small{font-weight:400;color:var(--muted);margin-left:.35em;white-space:nowrap}
+.fill{padding:0 .25em;border:1px dashed var(--rule-strong);border-radius:3px;color:var(--muted);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.fine{margin-top:var(--space-xl);font-size:var(--text-xs);color:var(--muted);grid-column:1/-1}
 
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;z-index:var(--z-toast);background:var(--ink);color:var(--paper);padding:var(--space-sm) var(--space-md);border-radius:var(--radius-sm);font-size:var(--text-sm);transition:opacity var(--dur-short),transform var(--dur-short) var(--ease-out);pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -620,7 +622,7 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
 
 <section class="band" id="terms" aria-labelledby="terms-h" style="padding-top:0">
   <div class="wrap">
-    <div class="sec-head"><h2 id="terms-h">Что важно знать до подачи</h2><p class="lead">Коротко об обязательствах. Полный текст в Программе резидентства.</p></div>
+    <div class="sec-head"><h2 id="terms-h">Что важно знать до подачи</h2><p class="lead">Коротко об обязательствах. Полностью они описаны в {{AGREEMENT:форме Соглашения о резидентстве}}.</p></div>
     <div class="terms">
       <div class="t"><h3>SAFE обязателен</h3><p>Без подписания SAFE участие невозможно. При выходе из программы SAFE сохраняется в полной сумме.</p><span class="ref">п. 6.1, 6.5</span></div>
       <div class="t"><h3>Отчёты каждый месяц</h3><p>Ежемесячный отчёт куратору до 5 числа и отчёт по итогам этапа в течение 5 рабочих дней.</p><span class="ref">п. 8.1</span></div>
@@ -636,7 +638,7 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
   <div class="wrap ask-grid">
     <div class="sec-head" style="margin:0">
       <h2 id="ask-h">Спросите о резидентстве</h2>
-      <p class="lead">Ассистент отвечает по тексту Программы и ссылается на пункты.</p>
+      <p class="lead">Ассистент объясняет условия простыми словами и не придумывает того, чего нет в правилах.</p>
     </div>
     <div>
       <div class="chips">
@@ -750,7 +752,7 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
             <p class="err-msg" data-err="shots"></p>
           </div>
           <div class="f" style="gap:2px">
-            <label class="cb"><input type="checkbox" name="consent_program" value="yes"><span>Я ознакомился с Программой резидентства, формами Соглашения и SAFE и правилами Фонда, размещёнными на astanahub.com <span class="req" aria-hidden="true">*</span></span></label>
+            <label class="cb"><input type="checkbox" name="consent_program" value="yes"><span>Я ознакомился с {{AGREEMENT:формой Соглашения о резидентстве}} и понимаю, что после одобрения его нужно подписать вместе с SAFE <span class="req" aria-hidden="true">*</span></span></label>
             <label class="cb"><input type="checkbox" name="consent_pd" value="yes"><span>Согласен на обработку персональных данных для отбора и сопровождения проекта, в том числе с помощью ИИ-оценки <span class="req" aria-hidden="true">*</span></span></label>
             <label class="cb"><input type="checkbox" name="consent_true" value="yes"><span>Подтверждаю, что сведения в заявке достоверны. Недостоверные сведения являются основанием для недопуска <span class="req" aria-hidden="true">*</span></span></label>
             <p class="err-msg" data-err="consents"></p>
@@ -786,11 +788,11 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
   <div class="wrap foot">
     <div>
       <p style="font-weight:700">Офис технологических центров Astana Hub</p>
-      <p class="muted small" style="margin-top:8px;max-width:46ch">Автономный кластерный фонд «Астана Хаб». Программа резидентства в технологических центрах.</p>
+      <p class="muted small" style="margin-top:8px;max-width:46ch">Автономный кластерный фонд «Астана Хаб». Резидентство в технологических центрах.</p>
     </div>
-    <div><p class="small" style="font-weight:600">Документы</p><ul><li><a href="#">Программа резидентства</a></li><li><a href="#">Формы Соглашения и SAFE</a></li><li><a href="#">Методические документы</a></li></ul></div>
+    <div><p class="small" style="font-weight:600">Документы</p><ul><li>{{AGREEMENT:Соглашение о резидентстве}}</li></ul></div>
     <div><p class="small" style="font-weight:600">Связаться</p><ul><li><a href="https://astanahub.com">astanahub.com</a></li><li><span class="muted">Email Офиса уточняется</span></li></ul></div>
-    <p class="fine">Черновой вариант платформы. Ссылки на документы и данные о мерах поддержки будут добавлены перед запуском.</p>
+    <p class="fine">Прототип платформы. Перечень мер поддержки и сумма SAFE будут добавлены перед запуском.</p>
   </div>
 </footer>
 
@@ -798,7 +800,7 @@ footer{border-top:var(--border-w) solid var(--rule-strong);padding-block:56px va
 
 <aside class="drawer" id="drawer" role="dialog" aria-modal="false" aria-labelledby="drawer-h" aria-hidden="true" inert>
   <header>
-    <div><b id="drawer-h">Ассистент по резидентству</b><small id="engineName">Отвечает по тексту Программы</small></div>
+    <div><b id="drawer-h">Ассистент по резидентству</b><small id="engineName">Отвечает простыми словами</small></div>
     <button type="button" class="icon-btn" id="closeChat" aria-label="Закрыть"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3 L15 15 M15 3 L3 15"/></svg></button>
   </header>
   <div class="log" id="log" aria-live="polite"></div>
@@ -1163,7 +1165,7 @@ function renderReview() { $('#review').innerHTML = reviewRows().map(([l, v, s]) 
 $('#aiCheck').addEventListener('click', async () => {
   const btn = $('#aiCheck'); btn.disabled = true; const out = $('#aiOut'); out.innerHTML = '<span class="typing" aria-label="Проверяет"><i></i><i></i><i></i></span>';
   const text = reviewRows().map(([l, v]) => l + ': ' + v).join('\n');
-  const rules = 'Сейчас ты проводишь предварительную проверку полноты заявки (п. 4.1). Не ставь баллы, не оценивай шансы на одобрение и не пересказывай заявку. Дай до 5 конкретных замечаний списком: чего не хватает или что сформулировано размыто, и как это исправить. Проверь, что ИКТ-составляющая описана понятно. Если всё заполнено хорошо, так и скажи одной фразой.';
+  const rules = 'Сейчас ты проводишь предварительную проверку полноты заявки. Не ставь баллы, не оценивай шансы на одобрение и не пересказывай заявку. Дай до 5 конкретных замечаний списком: чего не хватает или что сформулировано размыто, и как это исправить. Проверь, что ИКТ-составляющая описана понятно. Если всё заполнено хорошо, так и скажи одной фразой.';
   try { await askAI([{ role: 'user', content: 'Заявка:\n' + text }], (t) => { out.innerHTML = md(t); }, rules); }
   catch (e) { out.textContent = e.userMsg || 'Проверка сейчас недоступна. Заявку можно отправить и без неё.'; }
   btn.disabled = false;

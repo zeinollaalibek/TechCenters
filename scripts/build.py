@@ -57,6 +57,17 @@ def pixel_scene():
 
 
 src = (ROOT / "src/index.src.html").read_text(encoding="utf-8")
+
+# Ссылка на PDF Соглашения о резидентстве. Пока файла нет в public/docs/, вместо ссылки стоит пометка «добавим перед запуском».
+import re as _re
+AGREEMENT = ROOT / "public/docs/residency-agreement.pdf"
+def agreement(m):
+    text = m.group(1)
+    if AGREEMENT.exists():
+        kb_size = max(1, round(AGREEMENT.stat().st_size / 1024))
+        return f'<a class="doc" href="/docs/residency-agreement.pdf" target="_blank" rel="noopener" type="application/pdf">{text}<small>PDF, {kb_size}\u00a0КБ</small></a>'
+    return f'<span class="fill">{text} (файл добавим перед запуском)</span>'
+src = _re.sub(r"\{\{AGREEMENT:([^}]+)\}\}", agreement, src)
 html = (src.replace("{{KB}}", kb.replace("</", "<\\/"))
            .replace("{{RULES}}", rules.replace("</", "<\\/"))
            .replace("{{ECG}}", ecg_path())
