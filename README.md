@@ -22,7 +22,9 @@ api/admin/*.js        вход, список заявок, карточка и �
 lib/admin.js          сессия по паролю ADMIN_PASSWORD
 lib/criteria.js       тексты 12 критериев MedTech, генерируется из src/index.src.html
 scripts/build.py      сборка страницы и kb.js
-scripts/dev.mjs       локальный сервер
+scripts/server.mjs    сервер (Render и локально): public/, /admin, api/**
+scripts/seed-demo.mjs демо-заявки для презентации
+render.yaml           Blueprint для Render
 tests/                тесты API (npm test)
 ```
 
@@ -30,10 +32,24 @@ tests/                тесты API (npm test)
 ```
 cp .env.example .env   # вписать LLM_API_KEY и ключи Supabase
 set -a; . ./.env; set +a
-npm run dev            # http://localhost:3000
+npm run dev            # сборка и сервер на http://localhost:3000
 npm test
 ```
 Требуется Node 20+ и Python 3 (только для сборки).
+
+## Деплой на Render (прототип)
+1. render.com, New, Blueprint, выбрать репозиторий: `render.yaml` создаст веб-сервис `techcenters-residency` (бесплатный план, Франкфурт).
+2. Render попросит секреты: `LLM_API_KEY`, `SUPABASE_SERVICE_KEY`, `ADMIN_PASSWORD`. Остальное задано в `render.yaml`.
+3. Бесплатный сервис засыпает после 15 минут без запросов, первый заход после этого идёт около минуты. Перед показом откройте сайт заранее.
+
+IP клиента для ограничения частоты берётся из `cf-connecting-ip` (Cloudflare перед Render), иначе из крайней правой записи `X-Forwarded-For`.
+
+## Демо-данные
+```
+SUPABASE_URL=... SUPABASE_SERVICE_KEY=... node scripts/seed-demo.mjs           # 8 заявок и 3 подписки, с файлами
+SUPABASE_URL=... SUPABASE_SERVICE_KEY=... node scripts/seed-demo.mjs --remove  # удалить их
+```
+Демо-записи помечены `payload.demo = true`, адресами @example.com и меткой «демо» в Регистратуре.
 
 ## Деплой на Vercel
 1. Залить репозиторий, Framework preset: Other. Сборка не нужна, `public/` и `lib/kb.js` уже собраны.

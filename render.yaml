@@ -1,0 +1,27 @@
+# Render Blueprint: New, Blueprint, выбрать этот репозиторий. Секреты (sync: false) Render попросит ввести при создании.
+services:
+  - type: web
+    name: techcenters-residency
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: claude/ecstatic-meitner-gyokh3
+    buildCommand: echo "public/ и lib/kb.js уже собраны"
+    startCommand: node scripts/server.mjs
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: LLM_BASE_URL
+        value: https://llm.alem.ai/v1
+      - key: LLM_MODEL
+        value: qwen3-8
+      - key: SUPABASE_URL
+        value: https://onetazmyuypawtvnqxqk.supabase.co
+      - key: LLM_API_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

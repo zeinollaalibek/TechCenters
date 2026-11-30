@@ -169,6 +169,8 @@ table.q{width:100%;border-collapse:collapse;font-size:var(--text-sm);font-varian
 .q a.open::after{content:"";position:absolute;inset:0}
 .q a.open:focus-visible{outline:none}
 .q tr:has(a.open:focus-visible){outline:2px solid var(--color-focus);outline-offset:-2px}
+.demo{display:inline-block;margin-left:var(--space-xs);padding:0 var(--space-2xs);border:1px dashed var(--color-rule-strong);border-radius:3px;font-size:var(--text-xs);color:var(--color-muted);vertical-align:2px}
+.q a.open{display:inline}
 .q .who{color:var(--color-ink-2);margin-top:var(--space-3xs)}
 .q .score{font-size:var(--text-md);font-weight:600;white-space:nowrap}
 .q .score span{font-weight:400;color:var(--color-muted)}
@@ -536,7 +538,7 @@ function renderList() {
   }
   if (st.dir === 'waitlist') {
     body.innerHTML = '<table class="q"><thead><tr><th scope="col">Email</th><th scope="col">Направление</th><th scope="col" class="r">Подписка</th></tr></thead><tbody>' +
-      rows.map((r) => '<tr style="cursor:default"><td><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a></td><td>' + esc(DIR[r.direction] || r.direction) + '</td><td class="r date mono">' + esc(fmtDate.format(new Date(r.created_at))) + '</td></tr>').join('') + '</tbody></table>';
+      rows.map((r) => '<tr style="cursor:default"><td><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' + (r.demo === 'true' ? '<span class="demo">демо</span>' : '') + '</td><td>' + esc(DIR[r.direction] || r.direction) + '</td><td class="r date mono">' + esc(fmtDate.format(new Date(r.created_at))) + '</td></tr>').join('') + '</tbody></table>';
   } else {
     body.innerHTML = '<table class="q"><thead><tr><th scope="col">Номер</th><th scope="col">Проект и заявитель</th><th scope="col" class="r">Балл</th><th scope="col">Статус</th><th scope="col" class="r">Подана</th></tr></thead><tbody>' +
       rows.map((r) => {
@@ -544,7 +546,7 @@ function renderList() {
         const score = med && r.score != null ? '<span class="score mono">' + r.score + '<span>/31</span></span><span class="seg' + (r.segment === 'Рассматриваем' ? ' consider' : '') + '">' + esc(SEG[r.segment] || '') + '</span>' : '<span class="seg">без балла</span>';
         return '<tr data-id="' + esc(r.id) + '"' + (r.id === st.id ? ' aria-selected="true"' : '') + '>' +
           '<td class="num-cell"><span class="row"><span class="swatch ' + (med ? 'med' : 'game') + '" title="' + (med ? 'MedTech' : 'GameDev') + '"></span><span class="mono">' + esc(r.public_id) + '</span></span></td>' +
-          '<td class="c-proj"><a class="open" href="?' + esc(new URLSearchParams({ ...(st.dir ? { dir: st.dir } : {}), id: r.id })) + '">' + esc(r.project_name || 'Без названия') + '</a><div class="who">' + esc(r.applicant_name || '') + '<span class="visually-hidden">, ' + (med ? 'MedTech' : 'GameDev') + '</span>' + (r.files ? ', ' + r.files + ' ' + plural(r.files, 'файл', 'файла', 'файлов') : '') + '</div></td>' +
+          '<td class="c-proj"><a class="open" href="?' + esc(new URLSearchParams({ ...(st.dir ? { dir: st.dir } : {}), id: r.id })) + '">' + esc(r.project_name || 'Без названия') + '</a>' + (r.demo === 'true' ? '<span class="demo">демо</span>' : '') + '<div class="who">' + esc(r.applicant_name || '') + '<span class="visually-hidden">, ' + (med ? 'MedTech' : 'GameDev') + '</span>' + (r.files ? ', ' + r.files + ' ' + plural(r.files, 'файл', 'файла', 'файлов') : '') + '</div></td>' +
           '<td class="r">' + score + '</td>' +
           '<td><span class="chip" data-s="' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
           '<td class="r date mono">' + esc(fmtDate.format(new Date(r.created_at))) + '</td></tr>';
@@ -618,7 +620,7 @@ function renderSheet(animate) {
   let h = '<button class="btn btn--quiet back" type="button" data-back>К списку</button>';
   h += '<p class="outside" id="outside" hidden>Эта заявка не попадает в текущие фильтры. Карточка открыта по ссылке.</p>';
   h += '<header class="sheet-head"><div class="sheet-meta"><span class="swatch ' + (med ? 'med' : 'game') + '" aria-hidden="true"></span><span>' + esc(DIR[c.direction]) + '</span><span class="mono">' + esc(c.public_id) + '</span><span>' + esc(created) + '</span></div>' +
-    '<h2 id="sheetTitle">' + esc(c.project_name || 'Без названия') + '</h2>' +
+    '<h2 id="sheetTitle">' + esc(c.project_name || 'Без названия') + '</h2>' + (p.demo ? '<p class="note">Демо-заявка для презентации, не настоящий заявитель.</p>' : '') +
     '<p class="who-line">' + esc(c.applicant_name || '') + (p.applicant_type ? ', ' + esc(TYPE[p.applicant_type] || p.applicant_type) : '') + '</p><div class="contact"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' + (p.phone ? '<a href="tel:' + esc(String(p.phone).replace(/[^\d+]/g, '')) + '">' + esc(p.phone) + '</a>' : '') + '</div></header>';
 
   const opt = (s, i) => '<input type="radio" name="status" id="st' + i + '" value="' + esc(s) + '"' + (s === c.status ? ' checked' : '') + '><label for="st' + i + '">' + esc(s) + '</label>';
@@ -656,7 +658,7 @@ function renderSheet(animate) {
     (shots.length ? '<div class="shots">' + shots.map((f) => '<a href="' + esc(f.view) + '" target="_blank" rel="noopener noreferrer" data-file><img src="' + esc(f.view) + '" alt="' + esc(f.name) + '" width="320" height="200" loading="lazy"></a>').join('') + '</div>' : '') +
     (files.length ? '<ul class="files">' + files.map((f) => '<li><div><div class="name">' + esc(f.name) + '</div><div class="meta">' + (f.field === 'deck' ? 'Питч-дек' : 'Скриншот') + ', <span class="mono">' + size(f.size || 0) + '</span></div></div>' +
       (f.error ? '<span class="meta">' + esc(f.error) + '</span>' : '<div class="acts"><a class="btn btn--quiet" data-file href="' + esc(f.view) + '" target="_blank" rel="noopener noreferrer">Открыть</a><a class="btn btn--quiet" data-file href="' + esc(f.download) + '">Скачать</a></div>') + '</li>').join('') + '</ul>' +
-      '<p class="note">Ссылки одноразовые и живут ' + Math.round((c.link_ttl || 600) / 60) + ' минут. Позже карточка сама получит новые.</p>'
+      '<p class="note">Ссылки временные и живут ' + Math.round((c.link_ttl || 600) / 60) + ' минут. Позже карточка сама получит новые.</p>'
       : '<p class="note">Заявитель не прикладывал файлов.</p>') + '</section>';
 
   sheet.innerHTML = h; markOutside();

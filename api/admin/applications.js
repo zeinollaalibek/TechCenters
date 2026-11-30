@@ -3,7 +3,7 @@ import { isAdmin, denied, json } from '../../lib/admin.js';
 import { hasDb, sb } from '../../lib/supabase.js';
 
 const PAGE = 50;
-const COLS = 'id,public_id,created_at,kind,direction,email,applicant_name,project_name,score,segment,status,files';
+const COLS = 'id,public_id,created_at,kind,direction,email,applicant_name,project_name,score,segment,status,files,demo:payload->>demo';
 const ONE_OF = { kind: ['application', 'waitlist'], direction: ['medtech', 'gamedev', 'hardware', 'ai'], segment: ['Рассматриваем', 'Резерв', 'Нет'] };
 
 export async function GET(request) {
