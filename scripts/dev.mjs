@@ -12,8 +12,9 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   try {
     if (url.pathname.startsWith('/api/')) {
-      const name = url.pathname.slice(5).replace(/[^a-z]/g, '');
-      const mod = await import(join(root, 'api', name + '.js'));
+      const parts = url.pathname.slice(5).replace(/\/$/, '').split('/');
+      if (!parts.every((x) => /^[a-z-]+$/.test(x))) { res.writeHead(404).end(); return; }
+      const mod = await import(join(root, 'api', ...parts) + '.js');
       const handler = mod[req.method];
       if (!handler) { res.writeHead(405).end(); return; }
       const chunks = []; for await (const c of req) chunks.push(c);
@@ -25,7 +26,8 @@ http.createServer(async (req, res) => {
       res.end();
       return;
     }
-    const file = normalize(join(root, 'public', url.pathname === '/' ? 'index.html' : url.pathname));
+    const route = url.pathname === '/' ? 'index.html' : /^\/admin\/?$/.test(url.pathname) ? 'admin/index.html' : url.pathname;
+    const file = normalize(join(root, 'public', route));
     if (!file.startsWith(join(root, 'public'))) { res.writeHead(403).end(); return; }
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream' }).end(body);

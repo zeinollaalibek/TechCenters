@@ -69,4 +69,15 @@ js = ("// Сгенерировано scripts/build.py из lib/kb.md и lib/prom
       f"export const RULES = {json.dumps(rules, ensure_ascii=False)};\n"
       "export const SYSTEM_PROMPT = RULES + '\\n\\nБАЗА ЗНАНИЙ:\\n' + KB;\n")
 (ROOT / "lib/kb.js").write_text(js, encoding="utf-8")
+
+# Тексты 12 критериев MedTech и подписи значений формы: единый источник в src/index.src.html, админка читает их отсюда.
+import re
+crit = re.search(r"^const CRITERIA = (\[.*?^\]);", src, re.S | re.M)
+labels = re.search(r"^const LABELS = (\{.*?\});$", src, re.M)
+assert crit and labels, "CRITERIA или LABELS не найдены в src/index.src.html"
+(ROOT / "lib/criteria.js").write_text(
+    "// Сгенерировано scripts/build.py из src/index.src.html. Не редактировать вручную.\n"
+    "// [ключ, название, подпись, варианты от самого зрелого (индекс 0) к начальному]\n"
+    f"export const CRITERIA = {crit.group(1)};\n"
+    f"export const LABELS = {labels.group(1)};\n", encoding="utf-8")
 print("ok", len(html), "bytes")

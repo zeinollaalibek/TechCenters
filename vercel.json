@@ -2,11 +2,21 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": "public",
   "functions": {
-    "api/chat.js": {
-      "maxDuration": 60
-    },
-    "api/apply.js": {
-      "maxDuration": 30
+    "api/chat.js": { "maxDuration": 60 },
+    "api/apply.js": { "maxDuration": 30 },
+    "api/upload.js": { "maxDuration": 15 },
+    "api/admin/*.js": { "maxDuration": 15 }
+  },
+  "rewrites": [{ "source": "/admin", "destination": "/admin/index.html" }],
+  "headers": [
+    {
+      "source": "/admin(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
     }
-  }
+  ]
 }
