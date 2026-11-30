@@ -133,3 +133,31 @@ test('GameDev screenshots: PNG accepted', async () => {
   assert.equal(res.status, 200);
   assert.equal(rows[0].files[0].type, 'image/png'); assert.equal(rows[0].score, null);
 });
+
+test('Office is notified about a new application: link to the card, no score, mail failure does not fail the applicant', async () => {
+  const mails = [];
+  const resend = http.createServer(async (rq, rs) => {
+    const chunks = []; for await (const c of rq) chunks.push(c);
+    mails.push({ auth: rq.headers.authorization, body: JSON.parse(Buffer.concat(chunks)) });
+    rs.writeHead(mails.length === 1 ? 200 : 500, { 'content-type': 'application/json' }).end('{}');
+  });
+  await new Promise((r) => resend.listen(0, r));
+  Object.assign(process.env, { RESEND_API_URL: `http://127.0.0.1:${resend.address().port}`, RESEND_API_KEY: 're_test', NOTIFY_TO: 'office@example.com', NOTIFY_FROM: 'Регистратура <noreply@example.com>' });
+  const orig = console.error; console.error = () => {};
+  try {
+    const { res } = await submitWith(PDF);
+    assert.equal(res.status, 200);
+    const m = mails[0];
+    assert.equal(m.auth, 'Bearer re_test');
+    assert.deepEqual(m.body.to, ['office@example.com']);
+    assert.match(m.body.subject, /^Новая заявка [0-9A-F]{8}: Диагност \(MedTech\)$/);
+    assert.match(m.body.text, new RegExp(`/admin\\?id=${rows[0].id}`));
+    assert.ok(!/\/31|Рассматриваем|Резерв|балл/i.test(m.body.subject + m.body.text), 'no score in the email');
+    assert.ok(!m.body.text.includes('—'), 'no long dashes');
+    const second = await submitWith(PDF);
+    assert.equal(second.res.status, 200, 'mail provider down, application still accepted');
+  } finally {
+    console.error = orig; resend.close();
+    for (const k of ['RESEND_API_URL', 'RESEND_API_KEY', 'NOTIFY_TO', 'NOTIFY_FROM']) delete process.env[k];
+  }
+});

@@ -7,6 +7,7 @@ import { scoreMedtech } from '../lib/scoring.js';
 import { rateLimit, readBody, TooLarge, tooMany } from '../lib/protect.js';
 import { hasDb, sb, BUCKET } from '../lib/supabase.js';
 import { FILE_RULES, validateFileMeta, sniff } from '../lib/files.js';
+import { notifyOffice } from '../lib/notify.js';
 
 const OPEN = ['medtech', 'gamedev'];
 const SOON = ['hardware', 'ai'];
@@ -128,17 +129,20 @@ export async function POST(request) {
   try {
     const saved = [];
     for (const [i, s] of stored.entries()) saved.push({ field: s.f.field, path: await moveFile(id, i, s.f), name: str(s.f.name, 200), size: s.size, type: s.type });
-    await insert({
+    var row = {
       id, public_id: id.slice(0, 8).toUpperCase(), kind: 'application', direction: data.direction, email: data.email,
       project_name: str(data.project_name, 200), applicant_name: str(data.full_name, 200),
       payload: data, files: hasDb() ? saved : files.map((f) => ({ field: f.field, name: str(f.name, 200), size: f.size, type: f.type })),
       score: score ? score.total : null, score_breakdown: score ? score.breakdown : null, segment: score ? score.segment : null,
       status: 'Новая заявка',
-    });
+    };
+    await insert(row);
   } catch (e) {
     console.error(e);
     return json(500, { error: 'Не удалось сохранить заявку. Попробуйте позже.' });
   }
+  // Письмо Офису. Заявка уже сохранена, поэтому сбой почты заявителю не показываем.
+  try { await notifyOffice(row, new URL(request.url).origin); } catch (e) { console.error('notify failed', e.message); }
   // Балл и сегмент заявителю не возвращаем.
   return json(200, { ok: true, id: id.slice(0, 8).toUpperCase() });
 }
