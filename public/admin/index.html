@@ -176,6 +176,33 @@ table.q{width:100%;border-collapse:collapse;font-size:var(--text-sm);font-varian
 .chip[data-s="Одобрена"]{background:var(--color-ok-soft);color:var(--color-ok)}
 .chip[data-s="Резерв"]{background:transparent;box-shadow:inset 0 0 0 1px var(--color-rule-strong)}
 .chip[data-s="Отказ"]{background:var(--color-error-soft);color:var(--color-error)}
+.ai-chip{display:inline-flex;align-items:center;min-height:24px;padding:0 var(--space-xs);border-radius:4px;font-size:var(--text-xs);font-weight:600;white-space:nowrap;background:var(--color-paper-3);color:var(--color-ink-2)}
+.ai-chip[data-v=admit]{background:var(--color-ok-soft);color:var(--color-ok)}
+.ai-chip[data-v=rework]{background:var(--color-warn-soft);color:var(--color-warn-ink)}
+.ai-chip[data-v=reject]{background:var(--color-error-soft);color:var(--color-error)}
+.ai-chip[data-v=pending]{background:transparent;box-shadow:inset 0 0 0 1px var(--color-rule-strong);color:var(--color-muted)}
+/* preliminary AI conclusion: the first thing the screening sees */
+.ai{display:grid;gap:var(--space-md);padding:var(--space-lg);border-radius:var(--radius-md);border:1px solid var(--color-ink);background:var(--color-paper)}
+.ai-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--space-xs) var(--space-md)}
+.ai-head h3{font-family:var(--font-body);font-weight:600;font-size:var(--text-md)}
+.ai-verdict{display:grid;gap:var(--space-2xs)}
+.ai-verdict b{font-family:var(--font-display);font-weight:800;font-size:var(--text-xl);line-height:1.1;letter-spacing:-.01em}
+.ai-verdict b[data-v=admit]{color:var(--color-ok)}.ai-verdict b[data-v=rework]{color:var(--color-warn-ink)}.ai-verdict b[data-v=reject]{color:var(--color-error)}
+.ai-verdict p{color:var(--color-ink-2);font-size:var(--text-sm)}
+.ai-summary{font-size:var(--text-sm)}
+.ai-checks{list-style:none;display:grid;border-top:1px solid var(--color-rule)}
+.ai-checks li{display:grid;grid-template-columns:minmax(0,13rem) 8.5rem minmax(0,1fr);gap:var(--space-xs) var(--space-md);align-items:baseline;padding:var(--space-xs) 0;border-bottom:1px solid var(--color-rule);font-size:var(--text-sm)}
+.ai-checks .r{font-weight:600;font-size:var(--text-xs)}
+.ai-checks .r[data-r=ok]{color:var(--color-ok)}.ai-checks .r[data-r=issue]{color:var(--color-error)}.ai-checks .r[data-r=unclear]{color:var(--color-warn-ink)}
+.ai-checks .n{color:var(--color-ink-2)}
+.ai-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-md) var(--space-lg)}
+.ai-cols h4,.ai-list h4{margin:0 0 var(--space-2xs);font-size:var(--text-xs);font-weight:600;color:var(--color-ink-2)}
+.ai-cols ul,.ai-list ul,.ai-list ol{padding-left:1.1em;display:grid;gap:var(--space-2xs);font-size:var(--text-sm)}
+.ai-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-xs) var(--space-md);font-size:var(--text-xs);color:var(--color-muted);padding-top:var(--space-sm);border-top:1px solid var(--color-rule)}
+.ai-meta .btn{min-height:32px;padding:0 var(--space-sm);font-size:var(--text-xs)}
+.ai-wait{display:flex;align-items:center;gap:var(--space-sm);font-size:var(--text-sm);color:var(--color-ink-2)}
+.ai-wait i{width:10px;height:10px;border-radius:50%;background:var(--color-signal);animation:pulse 1s var(--ease-in-out) infinite alternate}
+@media(max-width:44rem){.ai-cols{grid-template-columns:minmax(0,1fr)}.ai-checks li{grid-template-columns:minmax(0,1fr) auto}.ai-checks .n{grid-column:1/-1}}
 
 /* skeleton: the shape of the rows that are coming */
 .sk td{padding:var(--space-md) var(--space-sm)}
@@ -531,7 +558,7 @@ function renderList() {
     body.innerHTML = '<table class="q"><thead><tr><th scope="col">Email</th><th scope="col">Направление</th><th scope="col" class="r">Подписка</th></tr></thead><tbody>' +
       rows.map((r) => '<tr style="cursor:default"><td><a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' + (r.demo === 'true' ? '<span class="demo">демо</span>' : '') + '</td><td>' + esc(DIR[r.direction] || r.direction) + '</td><td class="r date mono">' + esc(fmtDate.format(new Date(r.created_at))) + '</td></tr>').join('') + '</tbody></table>';
   } else {
-    body.innerHTML = '<table class="q"><thead><tr><th scope="col">Номер</th><th scope="col">Проект и заявитель</th><th scope="col" class="r">Балл</th><th scope="col">Статус</th><th scope="col" class="r">Подана</th></tr></thead><tbody>' +
+    body.innerHTML = '<table class="q"><thead><tr><th scope="col">Номер</th><th scope="col">Проект и заявитель</th><th scope="col" class="r">Балл</th><th scope="col">Заключение ИИ</th><th scope="col">Статус</th><th scope="col" class="r">Подана</th></tr></thead><tbody>' +
       rows.map((r) => {
         const med = r.direction === 'medtech';
         const score = med && r.score != null ? '<span class="score mono">' + r.score + '<span>/31</span></span><span class="seg' + (r.segment === 'Рассматриваем' ? ' consider' : '') + '">' + esc(SEG[r.segment] || '') + '</span>' : '<span class="seg">без балла</span>';
@@ -539,6 +566,7 @@ function renderList() {
           '<td class="num-cell"><span class="row"><span class="swatch ' + (med ? 'med' : 'game') + '" title="' + (med ? 'MedTech' : 'GameDev') + '"></span><span class="mono">' + esc(r.public_id) + '</span></span></td>' +
           '<td class="c-proj"><a class="open" href="?' + esc(new URLSearchParams({ ...(st.dir ? { dir: st.dir } : {}), id: r.id })) + '">' + esc(r.project_name || 'Без названия') + '</a>' + (r.demo === 'true' ? '<span class="demo">демо</span>' : '') + '<div class="who">' + esc(r.applicant_name || '') + '<span class="visually-hidden">, ' + (med ? 'MedTech' : 'GameDev') + '</span>' + (r.files ? ', ' + r.files + ' ' + plural(r.files, 'файл', 'файла', 'файлов') : '') + '</div></td>' +
           '<td class="r">' + score + '</td>' +
+          '<td>' + aiChip(r) + '</td>' +
           '<td><span class="chip" data-s="' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
           '<td class="r date mono">' + esc(fmtDate.format(new Date(r.created_at))) + '</td></tr>';
       }).join('') + '</tbody></table>';
@@ -605,6 +633,32 @@ function strip(criteria) {
   });
   return '<div class="strip paper-med" style="background-size:30px 30px,30px 30px,6px 6px,6px 6px"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Диагностическая лента: баллы по 12 критериям">' + cols + lims + '<path class="trace" d="' + d + '"/>' + nums + '</svg></div>';
 }
+const AI_SHORT = { admit: 'Допустить', rework: 'Доработка', reject: 'Отклонить' };
+const AI_LONG = { admit: 'Допустить к диагностике', rework: 'Вернуть на доработку', reject: 'Отклонить' };
+const AI_RES = { ok: 'в порядке', issue: 'есть проблема', unclear: 'нужно проверить' };
+function aiChip(r) {
+  if (r.ai_status === 'ready' && AI_SHORT[r.ai_verdict]) return '<span class="ai-chip" data-v="' + r.ai_verdict + '">' + AI_SHORT[r.ai_verdict] + '</span>';
+  if (r.ai_status === 'pending') return '<span class="ai-chip" data-v="pending">готовится</span>';
+  return '<span class="ai-chip">нет</span>';
+}
+function aiBlock(ai) {
+  const head = '<div class="ai-head"><h3 id="aiTitle">Предварительное заключение ИИ</h3><span class="note">Рекомендация. Решение принимает сотрудник Офиса</span></div>';
+  if (!ai) return '<section class="ai" aria-labelledby="aiTitle" id="aiBox">' + head + '<p class="ai-summary">Для этой заявки заключение ещё не готовилось.</p><div class="ai-meta"><span></span><button class="btn btn--quiet" type="button" data-act="ai-rerun">Подготовить</button></div></section>';
+  if (ai.status === 'pending') return '<section class="ai" aria-labelledby="aiTitle" id="aiBox">' + head + '<p class="ai-wait" role="status"><i aria-hidden="true"></i>Заключение готовится. Карточка обновится сама.</p></section>';
+  const meta = '<div class="ai-meta"><span>' + esc(ai.model || '') + (ai.created_at ? ', ' + esc(fmtFull.format(new Date(ai.created_at))) : '') + '</span><button class="btn btn--quiet" type="button" data-act="ai-rerun">Перезапустить</button></div>';
+  if (ai.status !== 'ready') return '<section class="ai" aria-labelledby="aiTitle" id="aiBox">' + head + '<p class="ai-summary">' + esc(ai.reason || 'Заключение не получено.') + '</p>' + meta + '</section>';
+  const r = ai.result, li = (a) => a.map((x) => '<li>' + esc(x) + '</li>').join('');
+  return '<section class="ai" aria-labelledby="aiTitle" id="aiBox">' + head +
+    '<div class="ai-verdict"><b data-v="' + r.verdict + '">' + AI_LONG[r.verdict] + '</b><p>' + esc(r.verdict_reason) + '</p></div>' +
+    '<p class="ai-summary">' + esc(r.summary) + '</p>' +
+    '<ul class="ai-checks" aria-label="Основания для недопуска">' + r.checks.map((c) => '<li><span>' + esc(c.title) + '</span><span class="r" data-r="' + c.result + '">' + AI_RES[c.result] + '</span><span class="n">' + esc(c.note) + '</span></li>').join('') + '</ul>' +
+    (r.missing.length ? '<div class="ai-list"><h4>Чего не хватает для диагностики</h4><ul>' + li(r.missing) + '</ul></div>' : '') +
+    ((r.strengths.length || r.risks.length) ? '<div class="ai-cols"><div><h4>Сильные стороны</h4><ul>' + li(r.strengths) + '</ul></div><div><h4>Риски</h4><ul>' + li(r.risks) + '</ul></div></div>' : '') +
+    (r.criteria_notes.length ? '<div class="ai-list"><h4>Самооценка по критериям</h4><ul>' + r.criteria_notes.map((c) => '<li><b>' + esc(c.title) + '.</b> ' + esc(c.note) + '</li>').join('') + '</ul></div>' : '') +
+    (r.questions.length ? '<div class="ai-list"><h4>Вопросы для интервью</h4><ol>' + li(r.questions) + '</ol></div>' : '') +
+    meta + '</section>';
+}
+let aiPoll = 0;
 function renderSheet(animate) {
   const c = card, p = c.payload || {}, med = c.direction === 'medtech';
   const created = fmtFull.format(new Date(c.created_at));
@@ -613,6 +667,8 @@ function renderSheet(animate) {
   h += '<header class="sheet-head"><div class="sheet-meta"><span class="swatch ' + (med ? 'med' : 'game') + '" aria-hidden="true"></span><span>' + esc(DIR[c.direction]) + '</span><span class="mono">' + esc(c.public_id) + '</span><span>' + esc(created) + '</span></div>' +
     '<h2 id="sheetTitle">' + esc(c.project_name || 'Без названия') + '</h2>' + (p.demo ? '<p class="note">Демо-заявка для презентации, не настоящий заявитель.</p>' : '') +
     '<p class="who-line">' + esc(c.applicant_name || '') + (p.applicant_type ? ', ' + esc(TYPE[p.applicant_type] || p.applicant_type) : '') + '</p><div class="contact"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' + (p.phone ? '<a href="tel:' + esc(String(p.phone).replace(/[^\d+]/g, '')) + '">' + esc(p.phone) + '</a>' : '') + '</div></header>';
+
+  h += aiBlock(p._ai);
 
   const opt = (s, i) => '<input type="radio" name="status" id="st' + i + '" value="' + esc(s) + '"' + (s === c.status ? ' checked' : '') + '><label for="st' + i + '">' + esc(s) + '</label>';
   h += '<fieldset class="track" id="track"><legend>Статус</legend>' +
@@ -653,6 +709,8 @@ function renderSheet(animate) {
       : '<p class="note">Заявитель не прикладывал файлов.</p>') + '</section>';
 
   sheet.innerHTML = h; markOutside();
+  clearTimeout(aiPoll);
+  if (p._ai && p._ai.status === 'pending') { const id = c.id; aiPoll = setTimeout(() => { if (card && card.id === id) loadSheet(); }, 5000); }
   const s = sheet.querySelector('.strip');
   if (s && animate && !reduce) { const path = s.querySelector('.trace'); s.style.setProperty('--len', Math.ceil(path.getTotalLength())); s.classList.add('draw'); }
   if (matchMedia('(max-width:72rem)').matches) { sheet.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
@@ -668,6 +726,13 @@ sheet.addEventListener('pointerleave', () => lightUp(null));
 sheet.addEventListener('click', async (e) => {
   if (e.target.closest('[data-back]')) { writeUrl({ id: '' }); markSelected(); loadSheet(); return; }
   const act = e.target.closest('[data-act="sheet-retry"]'); if (act) { loadSheet(); return; }
+  const rerun = e.target.closest('[data-act="ai-rerun"]');
+  if (rerun && card) {
+    rerun.disabled = true; rerun.setAttribute('aria-busy', 'true'); rerun.textContent = 'Готовим заключение';
+    try { const r = await api('/api/admin/review?id=' + encodeURIComponent(card.id), { method: 'POST', body: '{}' }); card.payload = { ...card.payload, _ai: r.review }; renderSheet(false); const row = rows.find((x) => x.id === card.id); if (row) { row.ai_status = r.review.status; row.ai_verdict = r.review.result?.verdict; renderList(); markSelected(); } say('Заключение обновлено'); }
+    catch (err) { if (!err.auth) say('Не удалось: ' + err.message, { err: true }); rerun.disabled = false; rerun.removeAttribute('aria-busy'); rerun.textContent = 'Перезапустить'; }
+    return;
+  }
   // Signed links expire after ten minutes: refresh the card first if they are stale.
   const f = e.target.closest('a[data-file]');
   if (f && Date.now() - cardAt > 9 * 60_000) { e.preventDefault(); await loadSheet(); say('Ссылки обновлены, нажмите ещё раз'); }

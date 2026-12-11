@@ -8,6 +8,7 @@ import { rateLimit, readBody, TooLarge, tooMany } from '../lib/protect.js';
 import { hasDb, sb, BUCKET } from '../lib/supabase.js';
 import { FILE_RULES, validateFileMeta, sniff } from '../lib/files.js';
 import { notifyOffice } from '../lib/notify.js';
+import { makeReview, saveReview, background } from '../lib/review.js';
 
 const OPEN = ['medtech', 'gamedev'];
 const SOON = ['hardware', 'ai'];
@@ -72,6 +73,12 @@ async function moveFile(id, i, f) {
   return dest;
 }
 
+async function afterSubmit(row, origin) {
+  const review = await makeReview(row);
+  try { await saveReview(row, review); } catch (e) { console.error('review save failed', e.message); }
+  try { await notifyOffice(row, origin, review); } catch (e) { console.error('notify failed', e.message); }
+}
+
 async function insert(row) {
   if (!hasDb()) { console.log('application (no db configured)', JSON.stringify(row).slice(0, 2000)); return; }
   await sb('/rest/v1/residency_applications', { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(row) });
@@ -103,6 +110,7 @@ export async function POST(request) {
   const data = body.data;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return json(400, { error: 'Некорректные данные заявки' });
   if (str(data[HONEYPOT], 500)) { console.warn('honeypot', kind); return fakeOk(); }
+  delete data._ai; // заключение ИИ пишет только сервер
 
   const errors = validateApplication(data);
   const files = Array.isArray(body.files) ? body.files : [];
@@ -132,7 +140,7 @@ export async function POST(request) {
     var row = {
       id, public_id: id.slice(0, 8).toUpperCase(), kind: 'application', direction: data.direction, email: data.email,
       project_name: str(data.project_name, 200), applicant_name: str(data.full_name, 200),
-      payload: data, files: hasDb() ? saved : files.map((f) => ({ field: f.field, name: str(f.name, 200), size: f.size, type: f.type })),
+      payload: { ...data, _ai: { status: 'pending' } }, files: hasDb() ? saved : files.map((f) => ({ field: f.field, name: str(f.name, 200), size: f.size, type: f.type })),
       score: score ? score.total : null, score_breakdown: score ? score.breakdown : null, segment: score ? score.segment : null,
       status: 'Новая заявка',
     };
@@ -141,8 +149,9 @@ export async function POST(request) {
     console.error(e);
     return json(500, { error: 'Не удалось сохранить заявку. Попробуйте позже.' });
   }
-  // Письмо Офису. Заявка уже сохранена, поэтому сбой почты заявителю не показываем.
-  try { await notifyOffice(row, new URL(request.url).origin); } catch (e) { console.error('notify failed', e.message); }
+  // Скрининг получает заявку уже с предварительным заключением ИИ: сначала заключение, потом уведомление Офису.
+  // Заявитель ответа не ждёт; сбой ИИ или почты на него не влияет.
+  background(afterSubmit(row, new URL(request.url).origin));
   // Балл и сегмент заявителю не возвращаем.
   return json(200, { ok: true, id: id.slice(0, 8).toUpperCase() });
 }

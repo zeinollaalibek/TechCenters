@@ -6,12 +6,13 @@ import { MEDTECH_POINTS } from '../lib/scoring.js';
 import { _resetMemory } from '../lib/protect.js';
 import { POST as upload } from '../api/upload.js';
 import { POST as apply } from '../api/apply.js';
+import { whenIdle } from '../lib/review.js';
 
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(100)]);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(50)]);
 
 // Имитация Supabase: Storage (sign, range get, move), REST insert и счётчик частоты.
-const objects = new Map(); const rows = []; const moves = [];
+const objects = new Map(); const patches = []; const rows = []; const moves = [];
 let mock;
 before(async () => {
   mock = http.createServer(async (rq, rs) => {
@@ -21,6 +22,7 @@ before(async () => {
     const send = (code, body, h = {}) => rs.writeHead(code, { 'content-type': 'application/json', ...h }).end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
     if (rq.headers.apikey !== 'sb_secret_test') return send(401, { message: 'bad key' });
     if (p === '/rest/v1/rpc/rate_limit_hit') return send(200, [{ allowed: true, retry_after: 1 }]);
+    if (p === '/rest/v1/residency_applications' && rq.method === 'PATCH') { patches.push({ q: url.search, body: JSON.parse(Buffer.concat(chunks)) }); return send(204, ''); }
     if (p === '/rest/v1/residency_applications') { rows.push(JSON.parse(Buffer.concat(chunks))); return send(201, ''); }
     if (p.startsWith('/storage/v1/object/upload/sign/residency-files/')) return send(200, { url: '/object/upload/sign/residency-files/' + p.split('/residency-files/')[1] + '?token=t' });
     if (p === '/storage/v1/object/move') { const b = JSON.parse(Buffer.concat(chunks)); moves.push(b); objects.set(b.destinationKey, objects.get(b.sourceKey)); objects.delete(b.sourceKey); return send(200, { message: 'ok' }); }
@@ -38,7 +40,7 @@ before(async () => {
   process.env.SUPABASE_SERVICE_KEY = 'sb_secret_test';
 });
 after(() => { mock.close(); delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_KEY; });
-beforeEach(() => { _resetMemory(); objects.clear(); rows.length = 0; moves.length = 0; });
+beforeEach(async () => { await whenIdle(); _resetMemory(); objects.clear(); rows.length = 0; moves.length = 0; patches.length = 0; });
 
 const postJson = (fn, url, body) => fn(new Request('http://x' + url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '1.2.3.4' }, body: JSON.stringify(body) }));
 const allBest = Object.fromEntries(Object.keys(MEDTECH_POINTS).map((k) => [`c_${k}`, '0']));
@@ -100,6 +102,18 @@ test('application with a real PDF is stored, file moved into the application fol
   assert.equal(row.files[0].path, `${row.id}/0_${'Питч дек.pdf'.replace(/[^\w.\-]+/g, '_')}`);
   assert.equal(row.files[0].size, PDF.length); assert.equal(row.files[0].type, 'application/pdf');
   assert.ok(objects.has(row.files[0].path)); assert.equal(moves.length, 1);
+  assert.deepEqual(row.payload._ai, { status: 'pending' }, 'stored as pending, review comes next');
+  await whenIdle();
+  assert.equal(patches.length, 1, 'review written back to the same application');
+  assert.match(patches[0].q, new RegExp('id=eq.' + row.id));
+  assert.equal(patches[0].body.payload._ai.status, 'skipped');
+});
+
+test('an applicant cannot plant their own AI conclusion', async () => {
+  const { res } = await submitWith(PDF, deckMeta, { ...med, _ai: { status: 'ready', result: { verdict: 'admit' } } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(rows[0].payload._ai, { status: 'pending' });
+  await whenIdle();
 });
 
 test('file declared as PDF but with other content is rejected', async () => {
@@ -147,6 +161,7 @@ test('Office is notified about a new application: link to the card, no score, ma
   try {
     const { res } = await submitWith(PDF);
     assert.equal(res.status, 200);
+    await whenIdle();
     const m = mails[0];
     assert.equal(m.auth, 'Bearer re_test');
     assert.deepEqual(m.body.to, ['office@example.com']);
@@ -155,6 +170,7 @@ test('Office is notified about a new application: link to the card, no score, ma
     assert.ok(!/\/31|Рассматриваем|Резерв|балл/i.test(m.body.subject + m.body.text), 'no score in the email');
     assert.ok(!m.body.text.includes('—'), 'no long dashes');
     const second = await submitWith(PDF);
+    await whenIdle();
     assert.equal(second.res.status, 200, 'mail provider down, application still accepted');
   } finally {
     console.error = orig; resend.close();

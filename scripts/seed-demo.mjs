@@ -5,6 +5,7 @@
 import { deflateSync } from 'node:zlib';
 import { hasDb, sb, BUCKET } from '../lib/supabase.js';
 import { scoreMedtech, MEDTECH_POINTS } from '../lib/scoring.js';
+import { makeReview, saveReview } from '../lib/review.js';
 
 if (!hasDb()) { console.error('Нужны SUPABASE_URL и SUPABASE_SERVICE_KEY'); process.exit(1); }
 const KEYS = Object.keys(MEDTECH_POINTS);
@@ -104,7 +105,7 @@ async function seed() {
     const score = scoreMedtech(payload);
     const deck = await upload(id, 0, 'pitch-deck.pdf', 'application/pdf', pdf('Demo pitch deck', [`Application ${id.slice(0, 8).toUpperCase()}`, 'MedTech, Astana Hub residency demo', 'Sample file for the Office registry presentation']));
     out.push({ id, public_id: id.slice(0, 8).toUpperCase(), created_at: day(m.ago, 10 + out.length), kind: 'application', direction: 'medtech', email: m.email, applicant_name: m.applicant_name, project_name: m.project_name,
-      payload, files: [{ field: 'deck', ...deck }], score: score.total, score_breakdown: score.breakdown, segment: score.segment, status: m.status });
+      payload: { ...payload, _ai: { status: 'pending' } }, files: [{ field: 'deck', ...deck }], score: score.total, score_breakdown: score.breakdown, segment: score.segment, status: m.status });
   }
   for (const [gi, g] of GAME.entries()) {
     const id = crypto.randomUUID(), payload = { ...base, ...g.extra, direction: 'gamedev', full_name: g.applicant_name, email: g.email, project_name: g.project_name };
@@ -112,12 +113,18 @@ async function seed() {
     if (g.deck) files.push({ field: 'deck', ...(await upload(id, 0, 'pitch-deck.pdf', 'application/pdf', pdf('Demo pitch deck', [`Application ${id.slice(0, 8).toUpperCase()}`, 'GameDev, Astana Hub residency demo']))) });
     for (let k = 0; k < g.shots; k++) files.push({ field: 'shots', ...(await upload(id, files.length, `screenshot-${k + 1}.png`, 'image/png', png(gi * 97 + k * 13 + 7, ...g.colors))) });
     out.push({ id, public_id: id.slice(0, 8).toUpperCase(), created_at: day(g.ago, 12 + gi), kind: 'application', direction: 'gamedev', email: g.email, applicant_name: g.applicant_name, project_name: g.project_name,
-      payload, files, score: null, score_breakdown: null, segment: null, status: g.status });
+      payload: { ...payload, _ai: { status: 'pending' } }, files, score: null, score_breakdown: null, segment: null, status: g.status });
   }
   for (const [direction, email, ago] of WAIT) out.push({ id: crypto.randomUUID(), created_at: day(ago), kind: 'waitlist', direction, email, payload: { demo: true }, files: [], status: 'Подписка на запуск' });
   await sb('/rest/v1/residency_applications', { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'return=minimal' }, body: JSON.stringify(out.map((r) => ({ public_id: null, applicant_name: null, project_name: null, score: null, score_breakdown: null, segment: null, ...r }))) });
   console.log(`создано демо-записей: ${out.length}`);
-  for (const r of out.filter((x) => x.kind === 'application')) console.log(`  ${r.public_id}  ${r.direction.padEnd(7)}  ${String(r.score ?? '').padStart(2)}  ${(r.segment || '').padEnd(13)}  ${r.status.padEnd(15)}  ${r.project_name}`);
+  // Предварительное заключение ИИ для каждой демо-заявки, как в настоящем потоке.
+  for (const r of out.filter((x) => x.kind === 'application')) {
+    const review = await makeReview(r);
+    await saveReview(r, review);
+    r.ai = review.status === 'ready' ? review.result.verdict : review.status;
+  }
+  for (const r of out.filter((x) => x.kind === 'application')) console.log(`  ${r.public_id}  ${r.direction.padEnd(7)}  ${String(r.score ?? '').padStart(2)}  ${(r.segment || '').padEnd(13)}  ${r.status.padEnd(15)}  ИИ: ${String(r.ai).padEnd(7)}  ${r.project_name}`);
 }
 
 await (process.argv.includes('--remove') ? remove() : seed());
